@@ -26,6 +26,7 @@ build_dir="$(mktemp -d "${TMPDIR:-/tmp}/mixpost-x-analytics.XXXXXX")"
 trap 'rm -rf "$build_dir"' EXIT
 cp "$package_dir/package.json" "$package_dir/package-lock.json" "$package_dir/vite.config.js" "$build_dir/"
 cp -R "$package_dir/resources" "$build_dir/resources"
+rm -rf "$build_dir/resources/dist"
 for component in AnalyticsContentList.vue AnalyticsPostCard.vue AnalyticsPostDetails.vue; do
   cp "$overlay_dir/$component" "$build_dir/resources/js/Components/Analytics/$component"
 done

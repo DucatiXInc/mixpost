@@ -167,6 +167,10 @@ def rebuild_and_compare(package, published, env, output):
     built = package / 'resources/dist/vendor/mixpost'
     mismatch = None
     for attempt in range(1, 4):
+        # The CSS scanner can see a previous build in the package tree.
+        # Rebuild from the same source files on every attempt.
+        if (package / 'resources/dist').is_dir():
+            shutil.rmtree(package / 'resources/dist')
         run(['npm', 'run', 'build'], cwd=package, env=env, log=output / f'build-{attempt}.log')
         if inputs != frontend_inputs(package):
             raise RuntimeError('Frontend inputs changed during the build')
