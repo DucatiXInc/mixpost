@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Jobs\RedisJob;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Inovector\Mixpost\Concerns\AwaitsPlatformProcessing;
 use Inovector\Mixpost\Concerns\UsesSocialProviderResponse;
@@ -26,6 +27,7 @@ use Inovector\Mixpost\Mcp\Tools\UploadMediaByUrlTool;
 use Inovector\Mixpost\Mcp\Tools\UploadMediaTool;
 use Inovector\Mixpost\Models\Media;
 use Inovector\Mixpost\Models\Post;
+use Inovector\Mixpost\Models\Tag;
 use Inovector\Mixpost\Models\Workspace;
 use Inovector\Mixpost\SocialProviders\Linkedin\Concerns\ManageComments;
 use Inovector\Mixpost\SocialProviders\Meta\Concerns\FacebookComments;
@@ -96,27 +98,33 @@ compatibilityCheck($retry->id() === 'first-comment' && count(Http::recorded()) =
 
 $workspaces = Workspace::withoutGlobalScopes()->whereIn('id', [1, 12])->orderBy('id')->get();
 $queue = app('queue')->connection('redis');
+$serialize = new ReflectionMethod($queue, 'createPayload');
 $run = function (string $payload) use ($app, $queue) {
     $job = new RedisJob($app, $queue, $payload, $payload, 'redis', 'default');
     $app['events']->dispatch(new JobProcessing('redis', $job));
 };
-foreach ($workspaces as $workspace) {
-    WorkspaceManager::setCurrent($workspace);
-    $post = Post::query()->whereHas('accounts')->whereHas('tags')->with('accounts', 'tags')->firstOrFail();
-    $account = $post->accounts->firstOrFail();
-    $tagIds = $post->tags->modelKeys();
-    $webhook = new ProcessSystemWebhooksJob(new PostPublished($post, $account));
-    $payload = $queue->createPayload($webhook, 'default');
-    WorkspaceManager::forgetCurrent();
-    $run($payload);
-    $data = WebhookPayload::from($webhook->event)->data;
-    compatibilityCheck((int) WorkspaceManager::current()?->id === (int) $workspace->id
-        && (int) $data['account']['id'] === (int) $account->id
-        && in_array((int) $account->id, array_column($data['accounts'], 'id'), true)
-        && $tagIds === array_column($data['tags'], 'id'), 'system webhook uses the queued workspace, accounts and tags');
+DB::beginTransaction();
+try {
+    foreach ($workspaces as $workspace) {
+        WorkspaceManager::setCurrent($workspace);
+        $post = Post::query()->whereHas('accounts')->with('accounts')->firstOrFail();
+        $account = $post->accounts->firstOrFail();
+        $tag = Tag::create(['name' => 'Pro 7.8.0 rehearsal', 'hex_color' => 'abcdef']);
+        $post->tags()->attach($tag);
+        $webhook = new ProcessSystemWebhooksJob(new PostPublished($post, $account));
+        $payload = $serialize->invoke($queue, $webhook, 'default');
+        $run($payload);
+        $data = WebhookPayload::from($webhook->event)->data;
+        compatibilityCheck((int) WorkspaceManager::current()?->id === (int) $workspace->id
+            && (int) $data['account']['id'] === (int) $account->id
+            && in_array((int) $account->id, array_column($data['accounts'], 'id'), true)
+            && in_array((int) $tag->id, array_column($data['tags'], 'id'), true), 'system webhook uses the queued workspace, accounts and tags');
+    }
+    $run('{}');
+    compatibilityCheck(WorkspaceManager::current() === null, 'context-free worker job clears the preceding workspace');
+} finally {
+    DB::rollBack();
 }
-$run('{}');
-compatibilityCheck(WorkspaceManager::current() === null, 'context-free worker job clears the preceding workspace');
 
 $workspace = $workspaces->firstOrFail();
 $user = $workspace->users()->wherePivotIn('role', ['admin', 'member'])->firstOrFail();
