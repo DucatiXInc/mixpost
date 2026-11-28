@@ -391,34 +391,8 @@ trait ManagesInstagramResources
             'status' => $responseContainer->status,
         ]);
 
-        if (! $responseContainer->status_code) {
-            return $this->response(SocialProviderResponseStatus::ERROR, $responseContainer->context());
-        }
-
-        // Check specific endpoint status
-        if ($responseContainer->status_code === 'ERROR') {
-            return $this->response(SocialProviderResponseStatus::ERROR, [
-                'errors' => [$responseContainer->status],
-                'phase' => 'instagram_container_processing',
-                'container_id' => (string) $itemContainerId,
-                'container_status' => 'ERROR',
-            ]);
-        }
-
-        if ($responseContainer->status_code === 'EXPIRED') {
-            return $this->response(SocialProviderResponseStatus::ERROR, ['session_expired']);
-        }
-
-        if ($responseContainer->status_code === 'PUBLISHED') {
-            return $this->response(SocialProviderResponseStatus::ERROR, ['media_already_published']);
-        }
-
         if ($responseContainer->status_code !== 'FINISHED') {
-            return $this->response(SocialProviderResponseStatus::ERROR, [
-                'errors' => ['Instagram has not confirmed that the upload is ready. Review the container before retrying.'],
-                'container_id' => (string) $itemContainerId,
-                'container_status' => $responseContainer->status_code,
-            ]);
+            return $this->containerFailure($responseContainer, $itemContainerId);
         }
 
         $response = $this->http()::timeout(60)->withToken($this->getAccessToken()['access_token'])
@@ -602,9 +576,31 @@ trait ManagesInstagramResources
         }
 
         if ($container->status_code !== 'FINISHED') {
-            return $this->response(SocialProviderResponseStatus::ERROR, $container->context());
+            return $this->containerFailure($container, $containerId);
         }
 
         return $this->response(SocialProviderResponseStatus::OK, ['id' => $containerId]);
+    }
+
+    protected function containerFailure(SocialProviderResponse $container, string|int $containerId): SocialProviderResponse
+    {
+        $status = $container->status_code;
+
+        return $this->response(SocialProviderResponseStatus::ERROR, match ($status) {
+            'ERROR' => [
+                'errors' => [(string) ($container->status ?: 'ERROR')],
+                'phase' => 'instagram_container_processing',
+                'container_id' => (string) $containerId,
+                'container_status' => 'ERROR',
+            ],
+            'EXPIRED' => ['session_expired'],
+            'PUBLISHED' => ['media_already_published'],
+            null, '' => $container->context(),
+            default => [
+                'errors' => ['Instagram has not confirmed that the upload is ready. Review the container before retrying.'],
+                'container_id' => (string) $containerId,
+                'container_status' => $status,
+            ],
+        });
     }
 }

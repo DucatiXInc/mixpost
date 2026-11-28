@@ -24,7 +24,7 @@ if (($gate['schema'] ?? null) !== 1 || ($gate['status'] ?? null) !== 'passed'
     || !preg_match('/^sha256:[0-9a-f]{64}$/', $gate['imageId'] ?? '')) {
     blocked('unsupported or incomplete upload contract');
 }
-foreach (['twitter-processing-recovery' => 28, 'instagram-publishing-recovery' => 22, 'frontend-network' => 18, 'frontend-queue' => 3, 'backend-recovery' => 12, 'bluesky-publishing' => 18, 'twitter-media-reads' => 17, 'assets-build' => 1, 'media-temp-permissions' => 1, 'local-media-staging' => 17, 'instagram-story-capture' => 28, 'ttb-comment-snapshot' => 33, 'ttb-comment-broadcast' => 2, 'ttb-comment-reply-target' => 5] as $name => $count) {
+foreach (['twitter-processing-recovery' => 28, 'instagram-publishing-recovery' => 22, 'frontend-network' => 18, 'frontend-queue' => 3, 'backend-recovery' => 12, 'bluesky-publishing' => 19, 'twitter-media-reads' => 17, 'assets-build' => 1, 'media-temp-permissions' => 1, 'local-media-staging' => 17, 'instagram-story-capture' => 28, 'ttb-comment-snapshot' => 33, 'ttb-comment-broadcast' => 4, 'ttb-comment-reply-target' => 5] as $name => $count) {
     $suite = $gate['suites'][$name] ?? [];
     if (($suite['exitCode'] ?? null) !== 0 || ($suite['checks'] ?? 0) < $count
         || !preg_match('/^[0-9a-f]{64}$/', $suite['testSha256'] ?? '')
@@ -43,6 +43,7 @@ $required = array_map(fn($file) => $pro.$file, [
     'resources/js/Components/Media/UploadProgressPanel.vue', 'resources/js/Components/Media/UploadProgressItem.vue',
     'src/SocialProviders/Bluesky/Helpers.php',
     'src/SocialProviders/Bluesky/Concerns/ManagesPost.php',
+    'src/SocialProviders/Bluesky/Concerns/UsesResponseBuilder.php',
     'src/Jobs/AccountPublishPostJob.php',
     'src/Support/PostContentParser.php', 'src/Support/PeachyPostVersionContent.php',
     'src/Support/FetchUrlCard.php',
@@ -54,6 +55,8 @@ $required = array_map(fn($file) => $pro.$file, [
     'src/Http/Base/Resources/MediaResource.php', 'src/Actions/Media/CopyMedia.php', 'package.json', 'package-lock.json', 'vite.config.js',
 ]);
 $required = array_merge($required, array_map(fn($file) => $pro.$file, [
+    'src/Concerns/Event/BroadcastsInboxPayload.php',
+    'src/SocialProviders/Meta/InstagramProvider.php',
     'src/Support/InstagramCommentSnapshot.php',
     'src/Support/InstagramCommentAvailability.php',
     'src/Support/TtbInstagramCommentSync.php',

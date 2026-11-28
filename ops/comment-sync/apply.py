@@ -62,12 +62,14 @@ def apply(source, evidence):
          "        if ($message->wasChanged('body')) {",
          "        if ($message->wasChanged('body') || ($message->account_id === 109 && $message->provider === 'instagram' && $message->wasChanged('data'))) {")
     for action, parameter, exception in [('SendReply', 'inReplyTo', 'InboxReplyException'), ('LikeMessage', 'message', 'InboxLikeException')]:
-        edit('src/Actions/Inbox/' + action + '.php', '        $account = $conversation->account;',
+        anchor = ('        $account = $conversation->account;' if action == 'SendReply'
+                  else '        $provider = $this->connectProvider($conversation->account);')
+        edit('src/Actions/Inbox/' + action + '.php', anchor,
              f'''        if (($${parameter}->data[\\Inovector\\Mixpost\\Support\\InstagramCommentAvailability::KEY]['state'] ?? null) === 'unavailable') {{
             throw new {exception}('This comment is no longer available on Instagram.');
         }}
 
-        $account = $conversation->account;'''.replace('$$', '$'))
+{anchor}'''.replace('$$', '$'))
     edit('resources/js/Components/Inbox/MessageCard.vue',
          "const isOutbound = computed(() => props.message.direction === 'OUTBOUND')",
          """const isOutbound = computed(() => props.message.direction === 'OUTBOUND')
@@ -80,11 +82,51 @@ const unavailable = computed(
         No longer available on Instagram. Saved here for your records.
       </p>
       <div v-if="!isOutbound && !unavailable" class="mt-s flex items-center gap-m">''')
+    edit('src/Concerns/Event/BroadcastsInboxPayload.php',
+         'use Inovector\\Mixpost\\Http\\Base\\Resources\\Inbox\\ConversationResource;',
+         '''use Inovector\\Mixpost\\Enums\\Inbox\\ConversationType;
+use Inovector\\Mixpost\\Http\\Base\\Resources\\Inbox\\ConversationResource;
+use Inovector\\Mixpost\\Support\\InstagramCommentAvailability;
+use Inovector\\Mixpost\\Support\\TtbInstagramCommentSync;''')
+    edit('src/Concerns/Event/BroadcastsInboxPayload.php',
+         '        return (new MessageResource($message->load([\'author\', \'sentBy\'])))',
+         '''        $availability = [];
+        if ((int) $message->account_id === TtbInstagramCommentSync::ACCOUNT
+            && (int) $message->workspace_id === TtbInstagramCommentSync::WORKSPACE
+            && $message->provider === 'instagram'
+            && $message->conversation?->type === ConversationType::COMMENT) {
+            $availability['peachy_comment_unavailable'] =
+                ($message->data[InstagramCommentAvailability::KEY]['state'] ?? null) === 'unavailable';
+        }
+
+        return (new MessageResource($message->load(['author', 'sentBy'])))''')
+    edit('src/Concerns/Event/BroadcastsInboxPayload.php',
+         "                'body_omitted' => $bodyOmitted,\n            ])",
+         "                'body_omitted' => $bodyOmitted,\n            ] + $availability)")
     edit('resources/js/Composables/useInboxBroadcast.js',
-         '      if (existing) existing.body = message.body',
+         "  const reloadActiveThread = () => router.reload({ only: ['openConversation'] })",
+         """  const reloadActiveThread = () => router.reload({ only: ['openConversation'] })
+
+  const updateCommentAvailability = (target, payload) => {
+    if (typeof payload.peachy_comment_unavailable !== 'boolean') return
+
+    if (payload.peachy_comment_unavailable) {
+      target.data = { ...target.data, peachy_instagram_availability: { state: 'unavailable' } }
+    } else if (target.data?.peachy_instagram_availability) {
+      delete target.data.peachy_instagram_availability
+    }
+  }""")
+    edit('resources/js/Composables/useInboxBroadcast.js',
+         '    active.messages.push(message)',
+         '''    updateCommentAvailability(message, message)
+    active.messages.push(message)''')
+    edit('resources/js/Composables/useInboxBroadcast.js',
+         '''      if (existing && message.body_omitted) reloadActiveThread()
+      else if (existing) existing.body = message.body''',
          '''      if (existing) {
-        existing.body = message.body
-        existing.data = message.data
+        updateCommentAvailability(existing, message)
+        if (message.body_omitted) reloadActiveThread()
+        else existing.body = message.body
       }''')
     edit('resources/js/Composables/useReplyTarget.js',
          '  const replyTarget = ref(null)',

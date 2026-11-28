@@ -130,6 +130,18 @@ namespace {
     test('thumbnail upload exception retains card and cleans directory', function () { global $provider; fake('/logo.png'); $provider->uploadError = new ConnectionException('upload unavailable'); check(! publish(params: ['url' => 'https://site.example.test/join'])->hasError() && TemporaryFile::$cleanups === 1 && ! isset(card()['thumb']), 'upload failure escaped/leaked'); });
     test('card without image publishes', function () { fake(); check(! publish(params: ['url' => 'https://site.example.test/join'])->hasError() && card()['title'] === 'Preview title', 'missing image blocked card'); });
     test('actual record rejection remains an error', function () { fake('/logo.png', publishStatus: 400); check(publish(params: ['url' => 'https://site.example.test/join'])->hasError(), 'record rejection swallowed'); record(); });
+    test('plain-text server failure stays an error through the real provider response builder', function () {
+        $builder = new class {
+            use \Inovector\Mixpost\SocialProviders\Bluesky\Concerns\UsesResponseBuilder;
+            public function response($status, $data, $nearLimit, $retryAfter): SocialProviderResponse
+            {
+                return new SocialProviderResponse($status, $data, $nearLimit, $retryAfter);
+            }
+        };
+        $response = new \Illuminate\Http\Client\Response(new \GuzzleHttp\Psr7\Response(503, [], 'Upstream unavailable'));
+        $failure = $builder->buildResponse($response, fn () => throw new \RuntimeException('Success handler called'));
+        check($failure->hasError() && $failure->server_error === 503, 'Plain-text server failure became a successful record');
+    });
 
     class MemoryPost extends Post {
         public PostAccountStatus $outcome = PostAccountStatus::PUBLISHED;

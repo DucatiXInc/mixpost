@@ -145,6 +145,7 @@ class AccountPublishPost
                     postId: $lastResponse->id(),
                     params: array_merge($options, [
                         'media' => $parser->formatMedia($content[1]['media'] ?? []),
+                        'first_response' => $firstResponse,
                         'resume' => $this->providerStateFor($checkpoint, 1),
                     ]),
                 ));
@@ -239,7 +240,13 @@ class AccountPublishPost
         }
 
         if ($response->hasError()) {
-            return $this->fail($post, $account, $response->context(), $response);
+            $context = $response->context();
+            // Provider error keys must be top-level for AccountResource to translate them.
+            $errors = ($context['phase'] ?? null) === 'instagram_container_processing' && is_array($context['errors'] ?? null)
+                ? $context['errors']
+                : $context;
+
+            return $this->fail($post, $account, $errors, $response);
         }
 
         return null;

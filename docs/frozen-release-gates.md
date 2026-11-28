@@ -16,10 +16,9 @@ The recovery release was deployed and accepted November 18, 2026; see the
 
 ## Current release contract
 
-Production Pro 7.7.0 requires **205 frozen behavior/build checks**, as verified in
-the [November 21 accepted release](current-production-release.md#november-21-x-image-storage-recovery-update).
-Preserve the complete production-matching
-validator, wrapper, tests and fingerprints on every update:
+Pro 7.8.0 candidates require **208 frozen behavior and build checks**, including
+the [November 21 release's 205 checks](current-production-release.md#november-21-x-image-storage-recovery-update).
+Keep the matching validator, startup wrapper, tests and fingerprints together.
 
 | Suite | Checks |
 | --- | ---: |
@@ -30,12 +29,12 @@ validator, wrapper, tests and fingerprints on every update:
 | `backend-recovery` | 12 |
 | `local-media-staging` | 17 |
 | `media-temp-permissions` | 1 |
-| `bluesky-publishing` | 18 |
+| `bluesky-publishing` | 19 |
 | `twitter-media-reads` | 17 |
 | `instagram-story-capture` | 28 |
 | `assets-build` | 1 |
 | `ttb-comment-snapshot` | 33 |
-| `ttb-comment-broadcast` | 2 |
+| `ttb-comment-broadcast` | 4 |
 | `ttb-comment-reply-target` | 5 |
 
 The 28 [X publishing media recovery](customizations/x-processing-recovery.md)
@@ -45,7 +44,7 @@ the Twitter publishing trait's mandatory fingerprints. Keep the standalone
 restored-MySQL publishing/mail fixture as separate rehearsal evidence; the frozen
 gate alone does not prove live X publishing or notification delivery.
 
-All 13 [TTB comment patch](../ops/comment-sync/README.md) source files are now
+All 14 [TTB comment patch](../ops/comment-sync/README.md) source files are now
 mandatory startup fingerprints. Its snapshot/broadcast/reply-target tests are
 part of the frozen gate; the patch also requires its focused
 snapshot, database, broadcast and reply-target rehearsal tests. The frozen gate

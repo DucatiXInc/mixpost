@@ -21,6 +21,7 @@ REPO = Path(__file__).resolve().parents[2]
 TESTS = REPO / 'ops/production-overrides/tests'
 WRAPPER = REPO / 'ops/production-overrides/peachy-start.sh'
 TTB_SOURCE_FILES = (
+    'src/Concerns/Event/BroadcastsInboxPayload.php',
     'src/Support/InstagramCommentSnapshot.php',
     'src/Support/InstagramCommentAvailability.php',
     'src/Support/TtbInstagramCommentSync.php',
@@ -56,6 +57,7 @@ SOURCE_FILES = (
     'src/Support/ChunkedUpload.php',
     'src/SocialProviders/Bluesky/Helpers.php',
     'src/SocialProviders/Bluesky/Concerns/ManagesPost.php',
+    'src/SocialProviders/Bluesky/Concerns/UsesResponseBuilder.php',
     'src/Jobs/AccountPublishPostJob.php',
     'src/Support/PostContentParser.php', 'src/Support/PeachyPostVersionContent.php',
     'src/Support/FetchUrlCard.php',
@@ -68,18 +70,18 @@ SOURCE_FILES = (
     'src/Support/VideoProbe.php', 'src/MediaConversions/MediaVideoThumbConversion.php',
 )
 SOURCE_FILES += TTB_SOURCE_FILES
-SOURCE_FILES += ('src/Support/InstagramPublishingRecovery.php', 'src/Support/PublishingMediaFallback.php', 'src/Notifications/PostPublishingRecoveryNotification.php', 'src/Actions/Post/AccountPublishPost.php', 'src/Actions/Post/FinalizePostPublishing.php', 'src/SocialProviders/Meta/Concerns/ManagesInstagramResources.php')
+SOURCE_FILES += ('src/SocialProviders/Meta/InstagramProvider.php', 'src/Support/InstagramPublishingRecovery.php', 'src/Support/PublishingMediaFallback.php', 'src/Notifications/PostPublishingRecoveryNotification.php', 'src/Actions/Post/AccountPublishPost.php', 'src/Actions/Post/FinalizePostPublishing.php', 'src/SocialProviders/Meta/Concerns/ManagesInstagramResources.php')
 SUITES = {
     'twitter-processing-recovery': ('TwitterProcessingRecoveryTest.php', 28),
     'instagram-publishing-recovery': ('InstagramPublishingRecoveryTest.php', 22),
     'ttb-comment-snapshot': ('../../comment-sync/tests/SnapshotTest.php', 33),
-    'ttb-comment-broadcast': ('../../comment-sync/tests/BroadcastTest.mjs', 2),
+    'ttb-comment-broadcast': ('../../comment-sync/tests/BroadcastTest.mjs', 4),
     'ttb-comment-reply-target': ('../../comment-sync/tests/ReplyTargetTest.mjs', 5),
     'instagram-story-capture': ('InstagramStoryCaptureTest.php', 28),
     'frontend-network': ('VideoUploadNetworkErrorsTest.mjs', 18),
     'frontend-queue': ('VideoUploadQueueRecoveryTest.mjs', 3),
     'backend-recovery': ('ChunkedUploadRecoveryTest.php', 12),
-    'bluesky-publishing': ('BlueskyPublishingResilienceTest.php', 18),
+    'bluesky-publishing': ('BlueskyPublishingResilienceTest.php', 19),
     'twitter-media-reads': ('TwitterMediaReadCostTest.php', 17),
     'assets-build': ('VideoUploadAssetsTest.mjs', 1),
     'media-temp-permissions': ('MediaTemporaryPermissionsTest.php', 1),
@@ -376,9 +378,9 @@ def verify(image, output, baseline, candidate_overrides=None):
                           '--tmpfs', '/tmp:rw', '--entrypoint', 'php', *bindings,
                           '--mount', f'type=bind,src={test},dst=/tmp/bluesky-test.php,readonly',
                           image_id, '/tmp/bluesky-test.php'], log=log)
-            if sum(line.startswith('PASS ') for line in result.splitlines()) != 18:
-                raise RuntimeError('Expected all 18 Bluesky publishing checks')
-            suites['bluesky-publishing'] = {'exitCode': 0, 'checks': 18, 'testSha256': sha(test), 'logSha256': sha(log)}
+            if sum(line.startswith('PASS ') for line in result.splitlines()) != 19:
+                raise RuntimeError('Expected all 19 Bluesky publishing checks')
+            suites['bluesky-publishing'] = {'exitCode': 0, 'checks': 19, 'testSha256': sha(test), 'logSha256': sha(log)}
             print('Checking X media read costs and cached metadata...', flush=True)
             test = TESTS / 'TwitterMediaReadCostTest.php'
             log = output / 'twitter-media-reads.log'

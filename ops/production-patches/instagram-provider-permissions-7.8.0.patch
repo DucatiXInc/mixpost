@@ -1,0 +1,60 @@
+--- a/src/SocialProviders/Meta/InstagramProvider.php
++++ b/src/SocialProviders/Meta/InstagramProvider.php
+@@ -17,6 +17,7 @@
+ use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesAudio;
+ use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesCommentImport;
+ use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesCommentReactions;
++use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesMediaDeletion;
+ use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesEngagement;
+ use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesPostImport;
+ use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesWebhookSubscription;
+@@ -38,10 +39,11 @@
+     use InstagramManagesAudio;
+     use InstagramManagesCommentImport;
+     use InstagramManagesCommentReactions;
++    use InstagramManagesMediaDeletion;
+     use InstagramManagesEngagement;
+     use InstagramManagesPostImport;
+     use InstagramManagesWebhookSubscription;
+-    use ManagesFacebookOAuth;
++    use ManagesFacebookOAuth { getAuthUrl as private getFacebookAuthUrl; }
+     use ManagesInstagramAccountDeletion;
+     use ManagesInstagramJobs;
+     use ManagesInstagramResources;
+@@ -54,11 +56,36 @@
+         return 'instagram';
+     }
+
++    public function getAuthUrl(): string
++    {
++        // Keep ordinary Facebook connections unchanged unless the user explicitly opts in.
++        if ($this->request->boolean('instagram_comment_likes')) {
++            $scopes = explode(',', $this->scope);
++            $this->scope = implode(',', array_unique(array_merge($scopes, [
++                'pages_read_user_content',
++                'instagram_manage_engagement',
++            ])));
++        }
++
++        if ($this->request->boolean('instagram_media_deletion')) {
++            $this->scope = implode(',', array_unique(array_merge(explode(',', $this->scope), [
++                'instagram_manage_contents',
++            ])));
++        }
++
++        return $this->getFacebookAuthUrl();
++    }
++
+     public function resolveApiDomain(): string
+     {
+         return "$this->apiUrl/$this->apiVersion";
+     }
+
++    public static function supportPostDeletion(): bool|array
++    {
++        return true;
++    }
++
+     public static function postConfigs(Closure $getAccountData): SocialProviderPostConfigs
+     {
+         return SocialProviderPostConfigs::make()
