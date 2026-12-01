@@ -1,5 +1,59 @@
 # Current production release
 
+## November 28 Pro 7.8.0 update
+
+Mixpost Pro Team **7.8.0** reopened at **11:28 a.m. PST on November 28, 2026**
+(`2026-11-28T19:28:06Z`). The final read-only verifier passed **49 checks**
+and the checkpoint operation recorded `state: accepted` at **11:34 a.m. PST**.
+
+| Item | Verified value |
+| --- | --- |
+| Licensed package source | `ee0d791ace0d1cc862418d71d27aa656ccbfbdc6` |
+| Composer lock SHA-256 | `899e415a906dc8e199f362417a372d970ef6f50271fc2c07afe00e69df58e9fc` |
+| Frozen image | `peachy/mixpost-pro:7.8.0-51fe0e0-20261128` |
+| Immutable image ID | `sha256:8ddf672a447b4289a8c3ee7005fad2cb2d3fa49579f4dd71ef9cac3a8538dc07` |
+| Runtime source commit | `51fe0e0958d5dd6e06000247014f6df39137b788` |
+| Rehearsal fixture commit | `9575ac7` |
+| Rollback image | `peachy/mixpost-pro:7.7.0-94cac98-x-image-storage-20261121` |
+| Rollback image ID | `sha256:24aeab2e7ab81b5b03e89a768b500d76a45013d4fba077bd9daa1b064578df2c` |
+| Checkpoint and evidence | `/root/mixpost/backups/v780-update-20261128/` |
+| Deployment receipt | `/root/mixpost/deployment-receipts/v780-update-20261128.json` |
+
+- The 208 frozen checks verified all 69 registered sources and the startup
+  wrapper. Vite 8.2.6 and Rolldown 1.2.19 produced the byte-identical frontend
+  after inconsistent output from the upstream build-tool lock. Scoped local
+  checks passed. GitHub CI passed at the base main commit `1b9f087`. The two
+  upgrade source bundles were retained with the checkpoint.
+- The isolated candidate restored 96 tables and passed 39 regression suites
+  and 21 scheduler checks with fake provider and mail transport. Schema and 92
+  business-table fingerprints matched through initialization, fixture cleanup,
+  and container replacement. The Facebook Insights importer round-tripped
+  both tested 32-bit boundaries and preserved all 91 repaired dates.
+- The app-only cutover preserved both Compose files, application environment,
+  53 mounts, MySQL, Redis, volumes, networks, and the HTTP/1.1 upload experiment.
+  The drained checkpoint and exact candidate and rollback images were
+  checksummed. Both images were reload-verified.
+- Live verification covered all 318 public assets, health, login, Horizon,
+  storage probes, and the TTB Inbox and Story schedules. Annex's SELECT-only
+  identity read 48 captured Story records. The signed-in browser rejected a
+  510 MB video before any chunks transferred. A 12 MiB clip resumed after a
+  simulated connection interruption in the same session, returned HTTP 201,
+  and played from cloud storage. Its row, session, and all three stored object
+  versions were removed and the media search confirmed cleanup.
+- [PR #35](https://github.com/DucatiXInc/mixpost/pull/35) is live. Rehearsal
+  verified scheduler addressing, Dan's copy and fallback, and deduplication.
+  Google redirect and callback configuration passed with the existing
+  authenticated browser session. A fresh Google login, a real collaborator
+  rejection email, and a post-update provider publication were outside the
+  observed acceptance evidence.
+
+The report SHA-256 is
+`ff1367ad3d2049348c4f452b6ed0ae1ed6fac45981b2266cbdc85f33b2211ee8`.
+Use the matching `cutover/ROLLBACK.txt`, both reviewed Compose files, bind
+snapshots, startup wrapper, and prior gate. The schema stayed the same.
+Retain later data and provider IDs on a code rollback. The drained database
+dump is for disaster recovery.
+
 ## November 21 X image-storage recovery update
 
 Mixpost Pro **7.7.0** reopened at **9:54:42 a.m. CST on November 21, 2026**

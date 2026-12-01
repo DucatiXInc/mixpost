@@ -23,6 +23,9 @@ class InstagramFixture {
         return $this->response(Status::OK,$state);
     }
     protected function waitForInstagramContainerPoll(): void { $this->waits++; }
+    public function resumeCarouselChild(string $id): SocialProviderResponse {
+        return $this->settlePendingCarouselItem(['pending_container_id' => $id], 1);
+    }
     protected function resolveApiDomain(): string { return 'https://graph.test'; }
     protected function getAccessToken(): array { return ['access_token'=>'fixture-token']; }
     protected function http(): string { return Http::class; }
@@ -53,6 +56,19 @@ $p=new InstagramFixture;$p->states=[['status_code'=>'FINISHED']];
 $r=$p->publishContainer('container-ready');
 checkInstagram($r->hasError() && !isset($r->context()['phase']),'Publish endpoint errors must never be marked retryable upload failures');
 echo "PASS: terminal provenance; expired/published/unknown/pending guards; bounded polling; single publication; no publish-error retry marker\n";
+
+foreach ([[null, 'ERROR'], ['Media failed with 2207003', 'Media failed with 2207003']] as [$detail, $key]) {
+    $p = new InstagramFixture;
+    $p->states = [['status_code' => 'ERROR', 'status' => $detail]];
+    foreach ([$p->publishContainer('failed-container'), $p->resumeCarouselChild('failed-container')] as $response) {
+        checkInstagram($response->context()['errors'] === [$key], 'Terminal and resumed failures preserve a provider translation key');
+        checkInstagram($response->context()['container_id'] === 'failed-container', 'Terminal and resumed failures retain the checked container');
+    }
+}
+app()->setLocale('en-GB');
+checkInstagram(str_contains(Inovector\Mixpost\SocialProviders\Meta\InstagramProvider::mapErrorMessage('ERROR'), 'could not process'), 'Bare error receives the upstream explanation');
+checkInstagram(str_contains(Inovector\Mixpost\SocialProviders\Meta\InstagramProvider::mapErrorMessage('Media failed with 2207003'), 'too long to download'), 'Provider subcode receives the upstream explanation');
+echo "PASS: upstream explanations for normal and resumed Instagram failures preserve container identity\n";
 
 // Preserve the live media-download retry safeguard found during source reconciliation.
 class InstagramDownloadFixture extends InstagramFixture {

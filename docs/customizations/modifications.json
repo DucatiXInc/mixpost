@@ -590,6 +590,8 @@
     "ops/production-patches/bluesky-mentions-7.1.4.patch",
     "ops/production-patches/bluesky-link-previews-7.1.4.patch",
     "ops/production-patches/bluesky-thread-failures-7.1.4.patch",
+    "ops/production-patches/instagram-provider-permissions-7.8.0.patch",
+    "ops/production-patches/pro-7.8.0-vite-reproducibility.patch",
     "ops/production-patches/twitter-media-resources-7.1.4.patch",
     "ops/production-patches/twitter-media-import-7.1.4.patch",
     "ops/comment-sync/apply.py",

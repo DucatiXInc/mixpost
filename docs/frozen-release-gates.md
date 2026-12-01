@@ -16,10 +16,9 @@ The recovery release was deployed and accepted November 18, 2026; see the
 
 ## Current release contract
 
-Production Pro 7.7.0 requires **205 frozen behavior/build checks**, as verified in
-the [November 21 accepted release](current-production-release.md#november-21-x-image-storage-recovery-update).
-Preserve the complete production-matching
-validator, wrapper, tests and fingerprints on every update:
+Pro 7.8.0 candidates require **208 frozen behavior and build checks**, including
+the [November 21 release's 205 checks](current-production-release.md#november-21-x-image-storage-recovery-update).
+Keep the matching validator, startup wrapper, tests and fingerprints together.
 
 | Suite | Checks |
 | --- | ---: |
@@ -30,12 +29,12 @@ validator, wrapper, tests and fingerprints on every update:
 | `backend-recovery` | 12 |
 | `local-media-staging` | 17 |
 | `media-temp-permissions` | 1 |
-| `bluesky-publishing` | 18 |
+| `bluesky-publishing` | 19 |
 | `twitter-media-reads` | 17 |
 | `instagram-story-capture` | 28 |
 | `assets-build` | 1 |
 | `ttb-comment-snapshot` | 33 |
-| `ttb-comment-broadcast` | 2 |
+| `ttb-comment-broadcast` | 4 |
 | `ttb-comment-reply-target` | 5 |
 
 The 28 [X publishing media recovery](customizations/x-processing-recovery.md)
@@ -45,7 +44,7 @@ the Twitter publishing trait's mandatory fingerprints. Keep the standalone
 restored-MySQL publishing/mail fixture as separate rehearsal evidence; the frozen
 gate alone does not prove live X publishing or notification delivery.
 
-All 13 [TTB comment patch](../ops/comment-sync/README.md) source files are now
+All 14 [TTB comment patch](../ops/comment-sync/README.md) source files are now
 mandatory startup fingerprints. Its snapshot/broadcast/reply-target tests are
 part of the frozen gate; the patch also requires its focused
 snapshot, database, broadcast and reply-target rehearsal tests. The frozen gate
@@ -84,6 +83,14 @@ from unchanged inputs and accepts only an exact match. It records each attempt
 and never normalizes filenames or ignores mismatched bytes. Retained old
 chunks for open tabs are allowed. Missing assets, manifest imports, tests, or
 failed builds block issuance. A failed rerun removes its output gate.
+
+For Pro 7.8.0, apply the registered Vite reproducibility patch to the
+package manifest and npm lock before building. The vendor's Vite 8.2.0
+and Rolldown 1.2.2 produced different chunks on clean rebuilds. The
+patch pins Vite 8.2.6 and Rolldown 1.2.19. The validator removes any
+generated `resources/dist` before each rebuild so the CSS scanner sees
+the same inputs. Re-evaluate the patch against the locked toolchain
+on the next upgrade and require a byte-identical build.
 
 The validator also reproduces root-owned temporary media parents in an isolated
 container, requires a write attempt as `www-data` to fail, invokes the actual

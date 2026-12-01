@@ -64,13 +64,21 @@ try {
     $m=Message::withoutWorkspace()->findOrFail($fixtureId);
     check($m->data[State::KEY]['state']==='unavailable' && $m->body===$row['body'] && $m->data['liked']===true,'two complete scans retain body, liked flag and history while marking unavailable');
     check($m->data['fixture_preserve']===['original'=>1],'unrelated nested message metadata survives');
+    $broadcast = (new InboxMessageUpdated($m))->broadcastWith()['message'];
+    check(($broadcast['peachy_comment_unavailable'] ?? null) === true && ! array_key_exists('data', $broadcast),
+        'availability broadcast contains the pilot boolean and drops private raw metadata');
     foreach ([SendReply::class=>InboxReplyException::class, LikeMessage::class=>InboxLikeException::class] as $action=>$expected) {
         try { $action===SendReply::class ? app($action)($thread,$m,'no actual reply',1) : app($action)($thread,$m); throw new RuntimeException('guard did not reject'); }
         catch (Throwable $e) {check($e instanceof $expected,'unavailable comment cannot be replied to or liked through backend');}
     }
     check(Http::recorded()->isEmpty(), 'blocked actions send no provider request');
     $sync->reconcile($thread,$snapshot(array_merge($ids,[$row['provider_message_id']])),$now+2000);
-    check(Message::withoutWorkspace()->findOrFail($fixtureId)->data===['liked'=>true,'fixture_preserve'=>['original'=>1]],'complete reappearance removes only availability metadata');
+    $m = Message::withoutWorkspace()->findOrFail($fixtureId);
+    check($m->data===['liked'=>true,'fixture_preserve'=>['original'=>1]],'complete reappearance removes only availability metadata');
+    $m->body = str_repeat('x', 2400);
+    $broadcast = (new InboxMessageUpdated($m))->broadcastWith()['message'];
+    check(($broadcast['peachy_comment_unavailable'] ?? null) === false && $broadcast['body_omitted'] && $broadcast['body'] === null,
+        'reappearance clears the pilot boolean even when the body is too large to broadcast');
     $sync->reconcile($thread,function()use($fixtureId,$ids){ DB::table('mixpost_inbox_messages')->where('id',$fixtureId)->update(['body'=>'concurrent edit']);return ['complete'=>true,'ids'=>$ids,'requests'=>1];},$now+2100);
     check(!isset(Message::withoutWorkspace()->findOrFail($fixtureId)->data[State::KEY]),'concurrently changed row is skipped rather than overwritten');
     DB::table('mixpost_inbox_messages')->where('id',$fixtureId)->update(['body'=>$row['body']]);
@@ -80,6 +88,10 @@ try {
     check(!isset(Message::withoutWorkspace()->findOrFail($freshId)->data[State::KEY]),'new arrivals within grace are not marked missing');
     DB::table('mixpost_inbox_messages')->where('id',$freshId)->delete();
     $foreign=Conversation::withoutWorkspace()->where('account_id',85)->firstOrFail();
+    $foreignMessage = Message::withoutWorkspace()->where('account_id', 85)->firstOrFail();
+    $broadcast = $foreign->workspace->execute(fn () => (new InboxMessageUpdated($foreignMessage))->broadcastWith()['message']);
+    check(! array_key_exists('peachy_comment_unavailable', $broadcast) && ! array_key_exists('data', $broadcast),
+        'broadcast compatibility preserves compact messages for other accounts');
     $r=$sync->reconcile($foreign,function(){throw new RuntimeException('must not fetch');},$now);
     check(($r['skipped']??false)===true,'other accounts are not fetched or modified');
     $raw=['object'=>'instagram','entry'=>[['id'=>(string)$account->provider_id,'changes'=>[['field'=>'comments','value'=>['verb'=>'remove','id'=>$row['provider_message_id'],'media'=>['id'=>$thread->provider_post_id]]]]]]];
