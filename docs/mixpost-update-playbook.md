@@ -126,6 +126,24 @@ registration writes and flags untracked folders. This hook does not replace any
 candidate, rehearsal, browser, provider or explicit acceptance requirement.
 Never repeat a deployment mutation to repair a registration error.
 
+### Git and CI
+
+1. Before cutover, commit and push the reviewed customization patches, tests,
+   and validator changes. Open the upgrade PR and record the full Git SHA used
+   to build the frozen image so the revision is available on GitHub.
+2. Run the applicable hosted CI workflows on that exact build SHA. If later
+   commits advance the PR head, use a Git ref pinned to the build SHA and
+   record the run links and outcomes for that revision. Report hosted CI
+   separately from licensed Pro validation and restored-database rehearsal.
+   Hosted CI can finish after deployment under the
+   [shared release flow](../AGENTS.md#release-flow). The frozen Pro gates and
+   isolated rehearsal remain required before cutover.
+3. After production acceptance, update the
+   [production release record](current-production-release.md) with the deployed
+   SHA, immutable image ID, verification results, and rollback checkpoint.
+   Merge the upgrade PR into `main`, or merge a release-record PR if the upgrade
+   source is already on `main`.
+
 ## Facebook post insights compatibility gate
 
 Preserve the registered [Facebook post insights compatibility](customizations/facebook-post-insights.md) customization in both fetchers and run `FacebookPostInsightsTest.php` in the isolated candidate. Meta rejects `post_video_views_unique`; including it blocks otherwise valid post and video analytics. Preserve historical values and verify source freshness and Reporting separately after cutover.
