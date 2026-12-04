@@ -82,7 +82,7 @@ $required[] = '/usr/local/bin/peachy-start.sh';
 $required[] = $assets.'manifest.json';
 if (getenv('MIXPOST_BLUESKY_CLIENT_ORIGIN') || is_file($root.$pro.'src/SocialProviders/Bluesky/OAuthClient.php')) {
     $suite = $gate['suites']['bluesky-client-transition'] ?? [];
-    if (($suite['exitCode'] ?? null) !== 0 || ($suite['checks'] ?? 0) < 11
+    if (($suite['exitCode'] ?? null) !== 0 || ($suite['checks'] ?? 0) < 22
         || !preg_match('/^[0-9a-f]{64}$/', $suite['testSha256'] ?? '')
         || !preg_match('/^[0-9a-f]{64}$/', $suite['logSha256'] ?? '')) {
         blocked('required suite bluesky-client-transition did not pass');

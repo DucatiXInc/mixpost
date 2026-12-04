@@ -77,8 +77,10 @@ class StartupGuardTest(unittest.TestCase):
 
         _, checks = validator.BLUESKY_TRANSITION_SUITE
         self.record['suites']['bluesky-client-transition'] = {
-            'exitCode': 0, 'checks': checks, 'testSha256': 'b' * 64, 'logSha256': 'c' * 64,
+            'exitCode': 0, 'checks': 13, 'testSha256': 'b' * 64, 'logSha256': 'c' * 64,
         }
+        self.check()
+        self.record['suites']['bluesky-client-transition']['checks'] = checks
         self.check(passes=True)
         del self.record['files'][validator.PRO + '/src/SocialProviderManager.php']
         self.check()
@@ -210,19 +212,18 @@ class StartupGuardTest(unittest.TestCase):
 
 
 class RebuildProvenanceTest(unittest.TestCase):
-    def test_asset_permissions_are_checked_in_the_exact_image_as_application_user(self):
+    def test_runtime_permissions_are_checked_in_the_exact_image_as_application_user(self):
+        paths = [validator.ASSETS + '/manifest.json', validator.PRO + '/' + validator.BLUESKY_TRANSITION_FILES[0]]
         with patch.object(validator, 'run', return_value='PASS') as run:
-            validator.check_asset_readability('exact-image', ['--mount', 'preserved-override'],
-                                             ['manifest.json', 'assets/current.js'], None)
+            validator.check_runtime_readability('exact-image', ['--mount', 'preserved-override'], paths, None)
         command = run.call_args.args[0]
         self.assertEqual(command[command.index('--user') + 1], 'www-data')
         self.assertIn('exact-image', command)
         self.assertIn('preserved-override', command)
-        self.assertEqual(json.loads(command[-1]), [validator.ASSETS + '/manifest.json',
-                                                  validator.ASSETS + '/assets/current.js'])
-        with patch.object(validator, 'run', side_effect=RuntimeError('Unreadable published asset')):
+        self.assertEqual(json.loads(command[-1]), paths)
+        with patch.object(validator, 'run', side_effect=RuntimeError('Unreadable runtime file')):
             with self.assertRaisesRegex(RuntimeError, 'Unreadable'):
-                validator.check_asset_readability('exact-image', [], ['manifest.json'], None)
+                validator.check_runtime_readability('exact-image', [], paths, None)
 
     def test_stale_or_missing_assets_block_but_retained_old_chunks_are_allowed(self):
         with tempfile.TemporaryDirectory() as scratch:
