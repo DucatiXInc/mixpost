@@ -38,17 +38,28 @@ Open Font Licenses alongside the assets.
 
 ## Bluesky during the hostname transition
 
-Apply `ops/production-patches/bluesky-client-transition-7.8.0.patch` to the
-staged Pro package. Include the registered `BlueskyOAuthClient.php` and
-`peachy-bluesky.php` files in the frozen image. Rebase the patch against the
-exact upstream candidate before upgrading Mixpost.
+Apply `ops/production-patches/bluesky-client-transition-7.8.0.patch` and
+`ops/production-patches/bluesky-rejected-authorization-7.8.0.patch` to the
+staged Pro package. A rejected authorization code returns an OAuth error to the
+originating accounts page and keeps the previous grant available. Include the
+registered `BlueskyOAuthClient.php` and `peachy-bluesky.php` files in the frozen
+image. Rebase the patches against the exact upstream candidate before upgrading
+Mixpost.
 
 Set `MIXPOST_BLUESKY_CLIENT_ORIGIN=https://mixpost.peachyhq.com` and
 `MIXPOST_BLUESKY_TRANSITION_ORIGIN=https://social.ducatix.com` in the app
 environment. Use HTTPS origins with no trailing slash. The worker and browser
-flows use the existing Bluesky client ID and signing key. The legacy metadata
-advertises both redirect URIs. The request hostname still determines where the
-browser finishes OAuth, preserving the originating session.
+flows use the existing Bluesky client ID and signing key. Both metadata
+documents advertise both redirect URIs. The request hostname determines where
+the browser finishes OAuth, preserving the originating session.
+
+During the account move, pause publishing and background refresh, reverse the
+two origin settings, and have each account authorize again using its existing
+workspace connection. Check the original account IDs and post assignments,
+then verify live rotating-token refresh for every new grant before resuming
+publishing. An authorization started before the setting switch must be started
+again if its code is rejected. Keep the previous grants in a private recovery
+checkpoint so a failed migration can restore them without rewinding posts.
 
 Keep the old metadata, JWKS and callback paths directly reachable on the old
 hostname. Run the frozen release validator and verify a normal scheduled

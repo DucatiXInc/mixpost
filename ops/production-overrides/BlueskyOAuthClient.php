@@ -13,10 +13,15 @@ class OAuthClient
     {
         $callbackParams = ['provider' => 'bluesky'];
         $redirects = [route('mixpost.callbackSocialProvider', $callbackParams)];
+        $clientOrigin = config('peachy-bluesky.client_origin');
         $transitionOrigin = config('peachy-bluesky.transition_origin');
+        $metadataPath = route('mixpost.blueskyOauth.clientMeta', [], false);
 
-        if ($transitionOrigin && $clientId === self::legacyId()) {
-            $redirects[] = $transitionOrigin.route('mixpost.callbackSocialProvider', $callbackParams, false);
+        if ($clientOrigin && $transitionOrigin
+            && in_array($clientId, [$clientOrigin.$metadataPath, $transitionOrigin.$metadataPath], true)) {
+            $callbackPath = route('mixpost.callbackSocialProvider', $callbackParams, false);
+            $redirects[] = $clientOrigin.$callbackPath;
+            $redirects[] = $transitionOrigin.$callbackPath;
         }
 
         return array_values(array_unique($redirects));

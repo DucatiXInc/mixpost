@@ -7,15 +7,20 @@ use Illuminate\Http\Client\Request as ProviderRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Http;
+use Inovector\Mixpost\Actions\Account\UpdateOrCreateAccount;
 use Inovector\Mixpost\Facades\ServiceManager;
+use Inovector\Mixpost\Http\Base\Controllers\Main\CallbackSocialProviderController;
 use Inovector\Mixpost\Http\Base\Controllers\Public\BlueskyOauthMetaController;
 use Inovector\Mixpost\Services\Bluesky\Crypt\PrivateKey;
 use Inovector\Mixpost\SocialProviderManager;
+use Inovector\Mixpost\Support\AccountConnectOrigin;
 
 chdir('/var/www/html');
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
+config(['session.driver' => 'array', 'logging.default' => 'stderr']);
+app()->setLocale('en-GB');
 
 $old = 'https://mixpost.peachyhq.com';
 $new = 'https://social.ducatix.com';
@@ -73,7 +78,7 @@ check($controller->jwks()->getData(true)['keys'][0]['kid'] === $signingKey->toJW
 setRequest($new.$metadataPath);
 $metadata = $controller->clientMeta()->getData(true);
 check($metadata['client_id'] === $new.$metadataPath && $metadata['client_uri'] === $new
-    && $metadata['redirect_uris'] === [$new.$callbackPath], 'new metadata remains self-consistent');
+    && $metadata['redirect_uris'] === [$new.$callbackPath, $old.$callbackPath], 'new metadata advertises both callback URLs');
 
 $requests = [];
 Http::preventStrayRequests();
@@ -91,6 +96,10 @@ Http::fake([
     $server.'/oauth/token' => function (ProviderRequest $request) use (&$requests) {
         $requests[] = $request;
 
+        if ($request['grant_type'] === 'authorization_code' && $request['code'] === 'rejected-code') {
+            return Http::response(['error' => 'invalid_grant'], 400);
+        }
+
         return Http::response([
             'access_token' => 'next-access-token',
             'refresh_token' => 'next-refresh-token',
@@ -100,24 +109,47 @@ Http::fake([
     },
 ]);
 
-foreach ([$old, $new] as $origin) {
-    setRequest($origin.'/mixpost/accounts/add/bluesky', 'mixpost.accounts.add', [
-        'service' => 'custom',
-        'server' => $server,
-    ]);
-    $provider = app(SocialProviderManager::class)->connect('bluesky', ['state' => 'fixture-state']);
-    $provider->getAuthUrl();
-    $par = end($requests);
-    setRequest($origin.$callbackPath, 'mixpost.callbackSocialProvider');
-    $provider = app(SocialProviderManager::class)->connect('bluesky');
-    $token = $provider->getAccessTokenResponse('fixture-code');
-    $callback = end($requests);
-    check($par['client_id'] === $old.$metadataPath && $callback['client_id'] === $old.$metadataPath
-        && $par['redirect_uri'] === $origin.$callbackPath && $callback['redirect_uri'] === $origin.$callbackPath
-        && $token['access_token'] === 'next-access-token', 'authorization and callback retain the same host for '.$origin);
+$connectInputs = [
+    'service' => 'custom',
+    'server' => $server,
+];
+foreach ([$old => $new, $new => $old] as $clientOrigin => $transitionOrigin) {
+    config(['peachy-bluesky.client_origin' => $clientOrigin, 'peachy-bluesky.transition_origin' => $transitionOrigin]);
+    foreach ([$old, $new] as $origin) {
+        setRequest($origin.'/mixpost/accounts/add/bluesky', 'mixpost.accounts.add', $connectInputs);
+        $provider = app(SocialProviderManager::class)->connect('bluesky', ['state' => 'fixture-state']);
+        $provider->getAuthUrl();
+        $par = end($requests);
+        setRequest($origin.$callbackPath, 'mixpost.callbackSocialProvider');
+        $provider = app(SocialProviderManager::class)->connect('bluesky');
+        $token = $provider->getAccessTokenResponse('fixture-code');
+        $callback = end($requests);
+        check($par['client_id'] === $clientOrigin.$metadataPath && $callback['client_id'] === $clientOrigin.$metadataPath
+            && $par['redirect_uri'] === $origin.$callbackPath && $callback['redirect_uri'] === $origin.$callbackPath
+            && $token['access_token'] === 'next-access-token', "authorization stays on $origin with client $clientOrigin");
+
+        setRequest($origin.'/mixpost/accounts/add/bluesky', 'mixpost.accounts.add', $connectInputs);
+        app(SocialProviderManager::class)->connect('bluesky', ['state' => 'fixture-state'])->getAuthUrl();
+        AccountConnectOrigin::remember('/mixpost/fixture/accounts');
+        $request = setRequest($origin.$callbackPath, 'mixpost.callbackSocialProvider', ['code' => 'rejected-code']);
+        $response = app(CallbackSocialProviderController::class)($request, app(UpdateOrCreateAccount::class), 'bluesky');
+        check($response->getStatusCode() === 302
+            && $response->getTargetUrl() === $origin.'/mixpost/fixture/accounts'
+            && $response->getSession()->get('error') === 'Invalid credentials or expired authorization.',
+            "rejected authorization returns to $origin with client $clientOrigin");
+    }
 }
 
+setRequest($old.$metadataPath);
+$legacyAfterSwitch = $controller->clientMeta()->getData(true);
+setRequest($new.$metadataPath);
+$canonicalAfterSwitch = $controller->clientMeta()->getData(true);
+check($legacyAfterSwitch['client_id'] === $old.$metadataPath && $legacyAfterSwitch['redirect_uris'] === [$old.$callbackPath, $new.$callbackPath]
+    && $canonicalAfterSwitch['client_id'] === $new.$metadataPath && $canonicalAfterSwitch['redirect_uris'] === [$new.$callbackPath, $old.$callbackPath],
+    'both client metadata documents retain both callbacks after flipping the active client');
+
 // Console workers generate URLs from the configured canonical host.
+config(['peachy-bluesky.client_origin' => $old, 'peachy-bluesky.transition_origin' => $new]);
 setRequest($new);
 $provider = app(SocialProviderManager::class)->connect('bluesky', ['data' => ['server' => $server]]);
 $provider->useAccessToken([

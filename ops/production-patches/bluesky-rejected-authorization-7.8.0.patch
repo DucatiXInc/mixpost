@@ -1,0 +1,14 @@
+diff --git a/src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php b/src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php
+--- a/src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php
++++ b/src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php
+@@ -64,6 +64,10 @@
+                 'refresh_token' => $response['refresh_token'],
+                 'dpop_key' => $dPoPKey,
+             ];
++        } catch (OAuthInvalidGrant) {
++            return [
++                'error' => __('mixpost::error.invalid_grant'),
++            ];
+         } catch (AuthenticationException $e) {
+             return [
+                 'error' => __('mixpost::auth.backend.failed'),

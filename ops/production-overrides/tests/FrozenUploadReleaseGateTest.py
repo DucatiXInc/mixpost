@@ -77,8 +77,10 @@ class StartupGuardTest(unittest.TestCase):
 
         _, checks = validator.BLUESKY_TRANSITION_SUITE
         self.record['suites']['bluesky-client-transition'] = {
-            'exitCode': 0, 'checks': checks, 'testSha256': 'b' * 64, 'logSha256': 'c' * 64,
+            'exitCode': 0, 'checks': 13, 'testSha256': 'b' * 64, 'logSha256': 'c' * 64,
         }
+        self.check()
+        self.record['suites']['bluesky-client-transition']['checks'] = checks
         self.check(passes=True)
         del self.record['files'][validator.PRO + '/src/SocialProviderManager.php']
         self.check()

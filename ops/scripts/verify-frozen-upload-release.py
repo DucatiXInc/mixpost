@@ -79,7 +79,7 @@ BLUESKY_TRANSITION_FILES = (
     'src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php',
     'src/SocialProviders/Bluesky/Concerns/UsesClientAssertion.php',
 )
-BLUESKY_TRANSITION_SUITE = ('BlueskyClientTransitionTest.php', 11)
+BLUESKY_TRANSITION_SUITE = ('BlueskyClientTransitionTest.php', 18)
 SUITES = {
     'twitter-processing-recovery': ('TwitterProcessingRecoveryTest.php', 28),
     'instagram-publishing-recovery': ('InstagramPublishingRecoveryTest.php', 22),
@@ -457,7 +457,7 @@ def verify(image, output, baseline, candidate_overrides=None):
                 run(['docker', 'cp', f'{temporary_container}:{APP}/{name}', str(snapshot)])
                 fingerprints[APP + '/' + name] = sha(snapshot)
             if (package / BLUESKY_TRANSITION_FILES[0]).is_file():
-                print('Checking Bluesky identity and rotating-token refresh across both hostnames...', flush=True)
+                print('Checking Bluesky callbacks, client identity and rotating-token refresh...', flush=True)
                 filename, count = BLUESKY_TRANSITION_SUITE
                 test = TESTS / filename
                 log = output / 'bluesky-client-transition.log'
