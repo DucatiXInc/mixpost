@@ -16,6 +16,18 @@ spec.loader.exec_module(validator)
 WRAPPER = REPO / 'ops/production-overrides/peachy-start.sh'
 
 
+class DockerBindPathTest(unittest.TestCase):
+    def test_docker_desktop_vm_path_uses_mac_host_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host_file = Path(directory) / 'override.php'
+            host_file.touch()
+            mount = {'Source': '/host_mnt' + str(host_file)}
+            with patch.object(validator.sys, 'platform', 'darwin'):
+                self.assertEqual(validator.local_bind_source(mount), host_file)
+            with patch.object(validator.sys, 'platform', 'linux'):
+                self.assertEqual(validator.local_bind_source(mount), Path(mount['Source']))
+
+
 class StartupGuardTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
