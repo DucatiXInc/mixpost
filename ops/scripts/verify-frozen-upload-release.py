@@ -72,6 +72,14 @@ SOURCE_FILES = (
 )
 SOURCE_FILES += TTB_SOURCE_FILES
 SOURCE_FILES += ('src/SocialProviders/Meta/InstagramProvider.php', 'src/Support/InstagramPublishingRecovery.php', 'src/Support/PublishingMediaFallback.php', 'src/Notifications/PostPublishingRecoveryNotification.php', 'src/Actions/Post/AccountPublishPost.php', 'src/Actions/Post/FinalizePostPublishing.php', 'src/SocialProviders/Meta/Concerns/ManagesInstagramResources.php')
+BLUESKY_TRANSITION_FILES = (
+    'src/SocialProviders/Bluesky/OAuthClient.php',
+    'src/SocialProviderManager.php',
+    'src/Http/Base/Controllers/Public/BlueskyOauthMetaController.php',
+    'src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php',
+    'src/SocialProviders/Bluesky/Concerns/UsesClientAssertion.php',
+)
+BLUESKY_TRANSITION_SUITE = ('BlueskyClientTransitionTest.php', 11)
 SUITES = {
     'twitter-processing-recovery': ('TwitterProcessingRecoveryTest.php', 28),
     'instagram-publishing-recovery': ('InstagramPublishingRecoveryTest.php', 22),
@@ -223,7 +231,10 @@ def check_plan(image, proof, baseline):
         raise RuntimeError('Missing passing evidence for this exact image')
     if record.get('validatorSha256') != sha(__file__):
         raise RuntimeError('Validator changed since evidence was issued; rerun')
-    for name, (filename, count) in SUITES.items():
+    suites = SUITES.copy()
+    if PRO + '/' + BLUESKY_TRANSITION_FILES[0] in record.get('files', {}):
+        suites['bluesky-client-transition'] = BLUESKY_TRANSITION_SUITE
+    for name, (filename, count) in suites.items():
         suite = record.get('suites', {}).get(name, {})
         if suite.get('exitCode') != 0 or suite.get('checks', 0) < count or suite.get('testSha256') != sha(TESTS / filename):
             raise RuntimeError(f'Missing/stale required suite: {name}')
@@ -445,6 +456,29 @@ def verify(image, output, baseline, candidate_overrides=None):
                 snapshot = work / ('app-source-' + name.replace('/', '-'))
                 run(['docker', 'cp', f'{temporary_container}:{APP}/{name}', str(snapshot)])
                 fingerprints[APP + '/' + name] = sha(snapshot)
+            if (package / BLUESKY_TRANSITION_FILES[0]).is_file():
+                print('Checking Bluesky identity and rotating-token refresh across both hostnames...', flush=True)
+                filename, count = BLUESKY_TRANSITION_SUITE
+                test = TESTS / filename
+                log = output / 'bluesky-client-transition.log'
+                result = run(['docker', 'run', '--rm', '--network', 'none', '--read-only',
+                              '--tmpfs', '/tmp:rw', '--tmpfs', APP + '/bootstrap/cache:rw',
+                              '-e', 'APP_ENV=testing', '-e', 'APP_URL=https://social.ducatix.com',
+                              '-e', 'MIXPOST_CORE_PATH=mixpost', '-e', 'MIXPOST_CALLBACK_PATH=mixpost',
+                              '-e', 'MIXPOST_BLUESKY_CLIENT_ORIGIN=https://mixpost.peachyhq.com',
+                              '-e', 'MIXPOST_BLUESKY_TRANSITION_ORIGIN=https://social.ducatix.com',
+                              '--entrypoint', 'php', *bindings,
+                              '--mount', f'type=bind,src={test},dst=/tmp/bluesky-transition.php,readonly',
+                              image_id, '/tmp/bluesky-transition.php'], log=log)
+                if sum(line.startswith('PASS ') for line in result.splitlines()) != count:
+                    raise RuntimeError(f'Expected all {count} Bluesky transition checks')
+                suites['bluesky-client-transition'] = {'exitCode': 0, 'checks': count,
+                    'testSha256': sha(test), 'logSha256': sha(log)}
+                snapshot = work / 'peachy-bluesky.php'
+                run(['docker', 'cp', f'{temporary_container}:{APP}/config/peachy-bluesky.php', str(snapshot)])
+                fingerprints[APP + '/config/peachy-bluesky.php'] = sha(snapshot)
+                for name in BLUESKY_TRANSITION_FILES:
+                    fingerprints[PRO + '/' + name] = sha(package / name)
             register = json.loads((REPO / 'docs/customizations/modifications.json').read_text())
             overlay = REPO / 'ops/production-overrides/pro-team'
             for name in register['frontendBuildFiles']:

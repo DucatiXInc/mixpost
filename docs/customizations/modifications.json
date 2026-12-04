@@ -579,6 +579,24 @@
       "documentation": "docs/customizations/automatic-publishing-recovery.md",
       "acceptance": "Restored MySQL InstagramPublishingRecoveryIntegrationTest.php: actual To header for latest scheduler with workspace access, Cc Dan, direct fallback for missing or ineligible scheduler and Dan himself, rendering, matching published destination, stale terminal-mail suppression",
       "retirement": "Upstream must pass the identical automatic recovery, safe publication and email contract; release notes are insufficient"
+    },
+    {
+      "source": "ops/production-overrides/BlueskyOAuthClient.php",
+      "container": "/var/www/html/vendor/inovector/mixpost-pro-team/src/SocialProviders/Bluesky/OAuthClient.php",
+      "delivery": "frozen-image",
+      "status": "required",
+      "documentation": "docs/customizations/xsocial-auth.md",
+      "acceptance": "Frozen candidate verifies dual-host OAuth metadata, callbacks, and a refresh using existing Bluesky client identity",
+      "retirement": "Retain until all affected grants are reauthorized under the succeeding Bluesky client identity"
+    },
+    {
+      "source": "ops/production-overrides/peachy-bluesky.php",
+      "container": "/var/www/html/config/peachy-bluesky.php",
+      "delivery": "frozen-image",
+      "status": "required",
+      "documentation": "docs/customizations/xsocial-auth.md",
+      "acceptance": "Frozen candidate verifies dual-host OAuth metadata, callbacks, and a refresh using existing Bluesky client identity",
+      "retirement": "Retain until all affected grants are reauthorized under the succeeding Bluesky client identity"
     }
   ],
   "frontendBuildFiles": [
@@ -616,7 +634,8 @@
     "ops/comment-sync/apply.py",
     "ops/comment-sync/src/InstagramCommentAvailability.php",
     "ops/comment-sync/src/InstagramCommentSnapshot.php",
-    "ops/comment-sync/src/TtbInstagramCommentSync.php"
+    "ops/comment-sync/src/TtbInstagramCommentSync.php",
+    "ops/production-patches/bluesky-client-transition-7.8.0.patch"
   ],
   "infrastructureFiles": [
     "ops/production-overrides/peachy-start.sh",

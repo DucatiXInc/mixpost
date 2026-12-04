@@ -35,3 +35,26 @@ Require the same browser and auth-flow checks for an upstream replacement.
 The wordmark and mark come from the Annex X Social brand kit. The embedded Anton
 and Barlow font subsets come from the supplied design export, with their SIL
 Open Font Licenses alongside the assets.
+
+## Bluesky during the hostname transition
+
+Apply `ops/production-patches/bluesky-client-transition-7.8.0.patch` to the
+staged Pro package. Include the registered `BlueskyOAuthClient.php` and
+`peachy-bluesky.php` files in the frozen image. Rebase the patch against the
+exact upstream candidate before upgrading Mixpost.
+
+Set `MIXPOST_BLUESKY_CLIENT_ORIGIN=https://mixpost.peachyhq.com` and
+`MIXPOST_BLUESKY_TRANSITION_ORIGIN=https://social.ducatix.com` in the app
+environment. Use HTTPS origins with no trailing slash. The worker and browser
+flows use the existing Bluesky client ID and signing key. The legacy metadata
+advertises both redirect URIs. The request hostname still determines where the
+browser finishes OAuth, preserving the originating session.
+
+Keep the old metadata, JWKS and callback paths directly reachable on the old
+hostname. Run the frozen release validator and verify a normal scheduled
+refresh for the existing grants. The isolated test uses a simulated provider
+and verifies the real token request, client assertion, and DPoP signature.
+For rollback to a release predating this patch, restore both the old canonical
+URL and the previous environment with the pin variables unset. Keep the old
+hostname and signing key until all affected grants have been reauthorized
+under a successor client ID.

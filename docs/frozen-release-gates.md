@@ -37,6 +37,11 @@ Keep the matching validator, startup wrapper, tests and fingerprints together.
 | `ttb-comment-broadcast` | 4 |
 | `ttb-comment-reply-target` | 5 |
 
+The [X Social hostname transition](customizations/xsocial-auth.md#bluesky-during-the-hostname-transition)
+adds 11 checks for both OAuth callbacks, the legacy metadata/JWKS and a
+rotating-token refresh using the legacy identity. The validator and startup
+guard require those checks and fingerprint the transition code when present.
+
 The 28 [X publishing media recovery](customizations/x-processing-recovery.md)
 cases cover managed-image staging/read retries and durable video processing.
 The installed Media model, MediaFilesystem and TemporaryDirectory helpers join

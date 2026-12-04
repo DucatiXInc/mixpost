@@ -1,0 +1,57 @@
+diff --git a/src/SocialProviderManager.php b/src/SocialProviderManager.php
+--- a/src/SocialProviderManager.php
++++ b/src/SocialProviderManager.php
+@@ -12,6 +12,7 @@
+ use Inovector\Mixpost\Exceptions\OAuthSessionExpired;
+ use Inovector\Mixpost\Facades\ServiceManager;
+ use Inovector\Mixpost\SocialProviders\Bluesky\BlueskyProvider;
++use Inovector\Mixpost\SocialProviders\Bluesky\OAuthClient;
+ use Inovector\Mixpost\SocialProviders\Google\GBPProvider;
+ use Inovector\Mixpost\SocialProviders\Google\YoutubeProvider;
+ use Inovector\Mixpost\SocialProviders\Instagram\InstagramStandaloneProvider;
+@@ -270,7 +271,7 @@
+         }
+
+         $config = [
+-            'client_id' => route('mixpost.blueskyOauth.clientMeta'),
++            'client_id' => OAuthClient::id(),
+             'client_secret' => '',  // No client secret is required for Bluesky
+             'redirect' => route('mixpost.callbackSocialProvider', ['provider' => 'bluesky']),
+             'values' => $values,
+diff --git a/src/Http/Base/Controllers/Public/BlueskyOauthMetaController.php b/src/Http/Base/Controllers/Public/BlueskyOauthMetaController.php
+--- a/src/Http/Base/Controllers/Public/BlueskyOauthMetaController.php
++++ b/src/Http/Base/Controllers/Public/BlueskyOauthMetaController.php
+@@ -7,6 +7,7 @@
+ use Illuminate\Support\Facades\Config;
+ use Inovector\Mixpost\Services\Bluesky\Crypt\PrivateKey;
+ use Inovector\Mixpost\SocialProviders\Bluesky\Concerns\UsesScopes;
++use Inovector\Mixpost\SocialProviders\Bluesky\OAuthClient;
+
+ class BlueskyOauthMetaController extends Controller
+ {
+@@ -14,6 +15,8 @@
+
+     public function clientMeta(): JsonResponse
+     {
++        $clientId = route('mixpost.blueskyOauth.clientMeta');
++
+         return response()->json([
+             'scope' => $this->formatScopes(),
+
+@@ -23,13 +26,13 @@
+             'token_endpoint_auth_method' => 'private_key_jwt',
+             'token_endpoint_auth_signing_alg' => PrivateKey::ALG,
+
+-            'client_id' => route('mixpost.blueskyOauth.clientMeta'),
++            'client_id' => $clientId,
+             'jwks_uri' => route('mixpost.blueskyOauth.jwks'),
+-            'redirect_uris' => [route('mixpost.callbackSocialProvider', ['provider' => 'bluesky'])],
++            'redirect_uris' => OAuthClient::metadataRedirects($clientId),
+
+             'dpop_bound_access_tokens' => true,
+
+             'client_name' => Config::get('app.name'),
+-            'client_uri' => Config::get('app.url'),
++            'client_uri' => OAuthClient::metadataHome($clientId),
+         ]);
+     }
