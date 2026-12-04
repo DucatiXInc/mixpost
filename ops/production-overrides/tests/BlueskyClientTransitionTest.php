@@ -122,11 +122,12 @@ foreach ([$old => $new, $new => $old] as $clientOrigin => $transitionOrigin) {
         $par = end($requests);
         setRequest($origin.$callbackPath, 'mixpost.callbackSocialProvider');
         $provider = app(SocialProviderManager::class)->connect('bluesky');
-        $token = $provider->getAccessTokenResponse('fixture-code');
+        $token = $provider->requestAccessToken(['code' => 'fixture-code']);
         $callback = end($requests);
         check($par['client_id'] === $clientOrigin.$metadataPath && $callback['client_id'] === $clientOrigin.$metadataPath
             && $par['redirect_uri'] === $origin.$callbackPath && $callback['redirect_uri'] === $origin.$callbackPath
-            && $token['access_token'] === 'next-access-token', "authorization stays on $origin with client $clientOrigin");
+            && $token['access_token'] === 'next-access-token' && $token['oauth_client_id'] === $clientOrigin.$metadataPath,
+            "authorization stays on $origin with client $clientOrigin and records the grant issuer");
 
         setRequest($origin.'/mixpost/accounts/add/bluesky', 'mixpost.accounts.add', $connectInputs);
         app(SocialProviderManager::class)->connect('bluesky', ['state' => 'fixture-state'])->getAuthUrl();
@@ -168,6 +169,44 @@ $proof = JWT::decode($refresh->header('DPoP')[0], new Key($dpopKey->publicPEM(),
 check($proof->htu === $server.'/oauth/token' && $proof->htm === 'POST'
     && $result->context()['refresh_token'] === 'next-refresh-token', 'rotating token refresh uses the stored DPoP key');
 
-config(['peachy-bluesky.client_origin' => null, 'peachy-bluesky.transition_origin' => null]);
+config(['peachy-bluesky.authorize_with_transition_client' => true]);
+setRequest($new.'/mixpost/accounts/add/bluesky', 'mixpost.accounts.add', $connectInputs);
+app(SocialProviderManager::class)->connect('bluesky', ['state' => 'fixture-state'])->getAuthUrl();
+$par = end($requests);
+setRequest($new.$callbackPath, 'mixpost.callbackSocialProvider');
+$token = app(SocialProviderManager::class)->connect('bluesky')->requestAccessToken(['code' => 'fixture-code']);
+check($par['client_id'] === $new.$metadataPath && $token['oauth_client_id'] === $new.$metadataPath,
+    'a reconnect uses the new client while keeping the original issuer for old grants');
+
+setRequest($new);
+foreach ([$old => [], $new => ['oauth_client_id' => $new.$metadataPath]] as $issuer => $attributes) {
+    $provider = app(SocialProviderManager::class)->connect('bluesky', ['data' => ['server' => $server]]);
+    $provider->useAccessToken($attributes + [
+        'access_token' => 'existing-access-token',
+        'refresh_token' => 'existing-refresh-token',
+        'dpop_key' => $dpopKey->privateB64(),
+    ]);
+    $result = $provider->refreshToken();
+    $refresh = end($requests);
+    $assertion = JWT::decode($refresh['client_assertion'], new Key($signingKey->publicPEM(), 'ES256'));
+    $proof = JWT::decode($refresh->header('DPoP')[0], new Key($dpopKey->publicPEM(), 'ES256'));
+    check($refresh['client_id'] === $issuer.$metadataPath
+        && $assertion->iss === $issuer.$metadataPath && $assertion->sub === $issuer.$metadataPath
+        && $proof->htu === $server.'/oauth/token' && $result->context()['refresh_token'] === 'next-refresh-token',
+        "mixed workers rotate the grant from $issuer with its client assertion and stored DPoP key");
+}
+
+$provider->useAccessToken(['oauth_client_id' => 'https://unknown.example.test'.$metadataPath]);
+$requestsBefore = count($requests);
+$rejected = false;
+try {
+    $provider->refreshToken();
+} catch (UnexpectedValueException) {
+    $rejected = true;
+}
+check($rejected && count($requests) === $requestsBefore, 'an unconfigured grant issuer is blocked before calling the provider');
+
+config(['peachy-bluesky.client_origin' => null, 'peachy-bluesky.transition_origin' => null,
+    'peachy-bluesky.authorize_with_transition_client' => false]);
 $metadata = $controller->clientMeta()->getData(true);
 check($metadata['client_id'] === $new.$metadataPath && $metadata['redirect_uris'] === [$new.$callbackPath], 'unconfigured installs retain upstream metadata behavior');

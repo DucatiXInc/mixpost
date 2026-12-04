@@ -79,7 +79,7 @@ BLUESKY_TRANSITION_FILES = (
     'src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php',
     'src/SocialProviders/Bluesky/Concerns/UsesClientAssertion.php',
 )
-BLUESKY_TRANSITION_SUITE = ('BlueskyClientTransitionTest.php', 18)
+BLUESKY_TRANSITION_SUITE = ('BlueskyClientTransitionTest.php', 22)
 SUITES = {
     'twitter-processing-recovery': ('TwitterProcessingRecoveryTest.php', 28),
     'instagram-publishing-recovery': ('InstagramPublishingRecoveryTest.php', 22),

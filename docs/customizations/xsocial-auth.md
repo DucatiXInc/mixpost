@@ -38,9 +38,9 @@ Open Font Licenses alongside the assets.
 
 ## Bluesky during the hostname transition
 
-Apply `ops/production-patches/bluesky-client-transition-7.8.0.patch` and
-`ops/production-patches/bluesky-rejected-authorization-7.8.0.patch` to the
-staged Pro package. A rejected authorization code returns an OAuth error to the
+Apply the `bluesky-client-transition-7.8.0.patch`,
+`bluesky-rejected-authorization-7.8.0.patch`, and `bluesky-grant-client-7.8.0.patch`
+files from `ops/production-patches` to the staged Pro package. A rejected authorization code returns an OAuth error to the
 originating accounts page and keeps the previous grant available. Include the
 registered `BlueskyOAuthClient.php` and `peachy-bluesky.php` files in the frozen
 image. Rebase the patches against the exact upstream candidate before upgrading
@@ -53,11 +53,13 @@ flows use the existing Bluesky client ID and signing key. Both metadata
 documents advertise both redirect URIs. The request hostname determines where
 the browser finishes OAuth, preserving the originating session.
 
-During the account move, pause publishing and background refresh, reverse the
-two origin settings, and have each account authorize again using its existing
-workspace connection. Check the original account IDs and post assignments,
-then verify live rotating-token refresh for every new grant before resuming
-publishing. An authorization started before the setting switch must be started
+During the account move, pause publishing and background refresh. Keep the
+existing origin settings and enable `MIXPOST_BLUESKY_AUTHORIZE_WITH_TRANSITION_CLIENT=true`
+so new authorizations use the transition origin. Mixpost records the issuing
+client with each new grant. Existing grants without an issuer use the primary
+origin. Reauthorize in each existing workspace connection, check the original
+account IDs and post assignments, and verify live rotating-token refresh before
+resuming publishing. An authorization started before the setting switch must be started
 again if its code is rejected. Keep the previous grants in a private recovery
 checkpoint so a failed migration can restore them without rewinding posts.
 
