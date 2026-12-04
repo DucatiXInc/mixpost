@@ -147,18 +147,17 @@ def compare_build(built, published):
     return files
 
 
-def check_asset_readability(image_id, bindings, files, log):
-    # Host/root reads and matching hashes do not prove PHP or nginx can serve
-    # the packaged assets. Check their actual image permissions as www-data.
+def check_runtime_readability(image_id, bindings, paths, log):
+    # Matching hashes as root do not prove PHP-FPM can read the tested files.
     program = ('foreach (json_decode($argv[1], true, 512, JSON_THROW_ON_ERROR) as $path) {'
                '$stream = @fopen($path, "rb");'
-               'if ($stream === false) {fwrite(STDERR, "Unreadable published asset\\n"); exit(1);}'
+               'if ($stream === false) {fwrite(STDERR, "Unreadable runtime file: $path\\n"); exit(1);}'
                'fread($stream, 1); fclose($stream);}'
-               'echo "PASS published assets readable as application user\\n";')
+               'echo "PASS frozen runtime files readable as application user\\n";')
     return run(['docker', 'run', '--rm', '--network', 'none', '--read-only',
                 '--user', 'www-data', '--entrypoint', 'php', *bindings,
                 image_id, '-r', program,
-                json.dumps([ASSETS + '/' + name for name in files])], log=log)
+                json.dumps(paths)], log=log)
 
 
 def frontend_inputs(package):
@@ -458,6 +457,8 @@ def verify(image, output, baseline, candidate_overrides=None):
                 fingerprints[APP + '/' + name] = sha(snapshot)
             if (package / BLUESKY_TRANSITION_FILES[0]).is_file():
                 print('Checking Bluesky callbacks, client identity and rotating-token refresh...', flush=True)
+                check_runtime_readability(image_id, [], [PRO + '/' + name for name in BLUESKY_TRANSITION_FILES]
+                                          + [APP + '/config/peachy-bluesky.php'], output / 'bluesky-readability.log')
                 filename, count = BLUESKY_TRANSITION_SUITE
                 test = TESTS / filename
                 log = output / 'bluesky-client-transition.log'
@@ -490,7 +491,7 @@ def verify(image, output, baseline, candidate_overrides=None):
             files, build_attempts, inputs = rebuild_and_compare(package, published, env, output)
             log = output / 'assets-build.log'
             readability_log = output / 'assets-readability.log'
-            readability = check_asset_readability(image_id, bindings, files, readability_log)
+            readability = check_runtime_readability(image_id, bindings, [ASSETS + '/' + name for name in files], readability_log)
             env['MIXPOST_ASSET_DIR'] = str(published)
             test = TESTS / 'VideoUploadAssetsTest.mjs'
             run(['node', str(test)], env=env, log=log)
