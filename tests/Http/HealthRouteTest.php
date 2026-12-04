@@ -24,5 +24,7 @@ it('preserves the production health registration and home route overrides', func
 
     expect($routes)
         ->toContain('if (Util::corePath())')
-        ->toContain("Route::get('/', fn () => view('home'));");
+        ->toContain("Route::get('/', fn () => config('app.name') === 'X Social'")
+        ->toContain("? redirect()->route('mixpost.login')")
+        ->toContain(": view('home'));");
 });

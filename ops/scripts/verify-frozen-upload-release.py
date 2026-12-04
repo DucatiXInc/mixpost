@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 from datetime import datetime, timezone
 
@@ -71,6 +72,14 @@ SOURCE_FILES = (
 )
 SOURCE_FILES += TTB_SOURCE_FILES
 SOURCE_FILES += ('src/SocialProviders/Meta/InstagramProvider.php', 'src/Support/InstagramPublishingRecovery.php', 'src/Support/PublishingMediaFallback.php', 'src/Notifications/PostPublishingRecoveryNotification.php', 'src/Actions/Post/AccountPublishPost.php', 'src/Actions/Post/FinalizePostPublishing.php', 'src/SocialProviders/Meta/Concerns/ManagesInstagramResources.php')
+BLUESKY_TRANSITION_FILES = (
+    'src/SocialProviders/Bluesky/OAuthClient.php',
+    'src/SocialProviderManager.php',
+    'src/Http/Base/Controllers/Public/BlueskyOauthMetaController.php',
+    'src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php',
+    'src/SocialProviders/Bluesky/Concerns/UsesClientAssertion.php',
+)
+BLUESKY_TRANSITION_SUITE = ('BlueskyClientTransitionTest.php', 11)
 SUITES = {
     'twitter-processing-recovery': ('TwitterProcessingRecoveryTest.php', 28),
     'instagram-publishing-recovery': ('InstagramPublishingRecoveryTest.php', 22),
@@ -189,6 +198,16 @@ def mount_inventory(mounts):
                    for mount in mounts], key=lambda mount: mount['Destination'])
 
 
+def local_bind_source(mount):
+    source = Path(mount['Source'])
+    # Docker Desktop reports the VM-side prefix for files shared from macOS.
+    # Keep the engine's paths in the recorded inventory and hash the same files
+    # via their host paths when the validator itself is running on macOS.
+    if sys.platform == 'darwin' and source.is_relative_to('/host_mnt') and not source.exists():
+        return Path('/') / source.relative_to('/host_mnt')
+    return source
+
+
 def compose_state(container):
     labels = container['Config']['Labels']
     directory = labels['com.docker.compose.project.working_dir']
@@ -212,7 +231,10 @@ def check_plan(image, proof, baseline):
         raise RuntimeError('Missing passing evidence for this exact image')
     if record.get('validatorSha256') != sha(__file__):
         raise RuntimeError('Validator changed since evidence was issued; rerun')
-    for name, (filename, count) in SUITES.items():
+    suites = SUITES.copy()
+    if PRO + '/' + BLUESKY_TRANSITION_FILES[0] in record.get('files', {}):
+        suites['bluesky-client-transition'] = BLUESKY_TRANSITION_SUITE
+    for name, (filename, count) in suites.items():
         suite = record.get('suites', {}).get(name, {})
         if suite.get('exitCode') != 0 or suite.get('checks', 0) < count or suite.get('testSha256') != sha(TESTS / filename):
             raise RuntimeError(f'Missing/stale required suite: {name}')
@@ -228,7 +250,7 @@ def check_plan(image, proof, baseline):
     if inventory != record.get('mountInventory'):
         raise RuntimeError('Live mount inventory changed; rerun')
     for mount in live['Mounts']:
-        if mount['Type'] == 'bind' and sha(mount['Source']) != record['files'].get(mount['Destination']):
+        if mount['Type'] == 'bind' and sha(local_bind_source(mount)) != record['files'].get(mount['Destination']):
             raise RuntimeError('Mounted customization changed since validation; rerun')
     print(f'PASS: cutover configuration and current tests match {image_id}; database rehearsal/checkpoint and post-cutover checks remain required')
 
@@ -247,7 +269,7 @@ def verify(image, output, baseline, candidate_overrides=None):
     destinations = {m['Destination'] for m in mounts if m['Type'] == 'bind'}
     if not isinstance(reviewed, dict) or not set(reviewed) <= destinations:
         raise RuntimeError('Candidate override mapping must contain only existing bind destinations')
-    baseline_hashes = {m['Destination']: sha(m['Source']) for m in mounts if m['Type'] == 'bind'}
+    baseline_hashes = {m['Destination']: sha(local_bind_source(m)) for m in mounts if m['Type'] == 'bind'}
     wrapper_mount = next((m for m in mounts if m['Destination'] == '/usr/local/bin/peachy-start.sh'), None)
     if not wrapper_mount or wrapper_mount['Type'] != 'bind' or wrapper_mount['RW']:
         raise RuntimeError('Required read-only startup guard mount is missing')
@@ -258,7 +280,7 @@ def verify(image, output, baseline, candidate_overrides=None):
     if forbidden:
         raise RuntimeError('Pinned frontend asset/manifest bind mounts are forbidden')
     for mount in mounts:
-        if mount['Type'] == 'bind' and (mount['RW'] or not Path(mount['Source']).is_file()):
+        if mount['Type'] == 'bind' and (mount['RW'] or not local_bind_source(mount).is_file()):
             raise RuntimeError('Review writable/directory bind mounts before validating a frozen release')
     temporary_container = None
     with tempfile.TemporaryDirectory(prefix='mixpost-release-') as scratch:
@@ -281,7 +303,12 @@ def verify(image, output, baseline, candidate_overrides=None):
             for i, mount in enumerate(mounts):
                 if mount['Type'] != 'bind':
                     continue
-                original = WRAPPER if mount == wrapper_mount else Path(reviewed.get(mount['Destination'], mount['Source']))
+                if mount == wrapper_mount:
+                    original = WRAPPER
+                elif mount['Destination'] in reviewed:
+                    original = Path(reviewed[mount['Destination']])
+                else:
+                    original = local_bind_source(mount)
                 snapshot = snapshots / str(i)
                 shutil.copyfile(original, snapshot)
                 destination = mount['Destination']
@@ -429,6 +456,37 @@ def verify(image, output, baseline, candidate_overrides=None):
                 snapshot = work / ('app-source-' + name.replace('/', '-'))
                 run(['docker', 'cp', f'{temporary_container}:{APP}/{name}', str(snapshot)])
                 fingerprints[APP + '/' + name] = sha(snapshot)
+            if (package / BLUESKY_TRANSITION_FILES[0]).is_file():
+                print('Checking Bluesky identity and rotating-token refresh across both hostnames...', flush=True)
+                filename, count = BLUESKY_TRANSITION_SUITE
+                test = TESTS / filename
+                log = output / 'bluesky-client-transition.log'
+                result = run(['docker', 'run', '--rm', '--network', 'none', '--read-only',
+                              '--tmpfs', '/tmp:rw', '--tmpfs', APP + '/bootstrap/cache:rw',
+                              '-e', 'APP_ENV=testing', '-e', 'APP_URL=https://social.ducatix.com',
+                              '-e', 'MIXPOST_CORE_PATH=mixpost', '-e', 'MIXPOST_CALLBACK_PATH=mixpost',
+                              '-e', 'MIXPOST_BLUESKY_CLIENT_ORIGIN=https://mixpost.peachyhq.com',
+                              '-e', 'MIXPOST_BLUESKY_TRANSITION_ORIGIN=https://social.ducatix.com',
+                              '--entrypoint', 'php', *bindings,
+                              '--mount', f'type=bind,src={test},dst=/tmp/bluesky-transition.php,readonly',
+                              image_id, '/tmp/bluesky-transition.php'], log=log)
+                if sum(line.startswith('PASS ') for line in result.splitlines()) != count:
+                    raise RuntimeError(f'Expected all {count} Bluesky transition checks')
+                suites['bluesky-client-transition'] = {'exitCode': 0, 'checks': count,
+                    'testSha256': sha(test), 'logSha256': sha(log)}
+                snapshot = work / 'peachy-bluesky.php'
+                run(['docker', 'cp', f'{temporary_container}:{APP}/config/peachy-bluesky.php', str(snapshot)])
+                fingerprints[APP + '/config/peachy-bluesky.php'] = sha(snapshot)
+                for name in BLUESKY_TRANSITION_FILES:
+                    fingerprints[PRO + '/' + name] = sha(package / name)
+            register = json.loads((REPO / 'docs/customizations/modifications.json').read_text())
+            overlay = REPO / 'ops/production-overrides/pro-team'
+            for name in register['frontendBuildFiles']:
+                candidate = package / name
+                expected = sha(overlay / name)
+                if not candidate.is_file() or sha(candidate) != expected:
+                    raise RuntimeError(f'Frozen X Social auth source differs from the reviewed overlay: {name}')
+                fingerprints[PRO + '/' + name] = expected
             files, build_attempts, inputs = rebuild_and_compare(package, published, env, output)
             log = output / 'assets-build.log'
             readability_log = output / 'assets-readability.log'
@@ -447,7 +505,7 @@ def verify(image, output, baseline, candidate_overrides=None):
             # Recheck original mounts: a concurrent override change invalidates this validation.
             for mount in mounts:
                 if mount['Type'] == 'bind' and mount != wrapper_mount:
-                    if sha(mount['Source']) != baseline_hashes[mount['Destination']]:
+                    if sha(local_bind_source(mount)) != baseline_hashes[mount['Destination']]:
                         raise RuntimeError('Mounted override changed during validation; rerun')
             record = {
                 'schema': 1, 'status': 'passed', 'contract': 'video-upload-local-storage-v2',

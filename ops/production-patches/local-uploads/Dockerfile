@@ -29,3 +29,5 @@ LABEL com.ducatix.mixpost.local-uploads=true
 COPY InstagramPublishingRecovery.php /var/www/html/vendor/inovector/mixpost-pro-team/src/Support/InstagramPublishingRecovery.php
 COPY PublishingMediaFallback.php /var/www/html/vendor/inovector/mixpost-pro-team/src/Support/PublishingMediaFallback.php
 COPY PostPublishingRecoveryNotification.php /var/www/html/vendor/inovector/mixpost-pro-team/src/Notifications/PostPublishingRecoveryNotification.php
+COPY BlueskyOAuthClient.php /var/www/html/vendor/inovector/mixpost-pro-team/src/SocialProviders/Bluesky/OAuthClient.php
+COPY peachy-bluesky.php /var/www/html/config/peachy-bluesky.php

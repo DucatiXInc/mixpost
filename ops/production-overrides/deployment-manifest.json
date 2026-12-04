@@ -367,6 +367,18 @@
       "container": "/var/www/html/vendor/inovector/mixpost-pro-team/src/Notifications/PostPublishingRecoveryNotification.php",
       "delivery": "frozen-image",
       "host": "PostPublishingRecoveryNotification.php"
+    },
+    {
+      "source": "ops/production-overrides/BlueskyOAuthClient.php",
+      "host": "BlueskyOAuthClient.php",
+      "container": "/var/www/html/vendor/inovector/mixpost-pro-team/src/SocialProviders/Bluesky/OAuthClient.php",
+      "delivery": "frozen-image"
+    },
+    {
+      "source": "ops/production-overrides/peachy-bluesky.php",
+      "host": "peachy-bluesky.php",
+      "container": "/var/www/html/config/peachy-bluesky.php",
+      "delivery": "frozen-image"
     }
   ],
   "compatibility": {

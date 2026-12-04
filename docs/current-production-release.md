@@ -1,5 +1,40 @@
 # Current production release
 
+## December 4 X Social hostname cutover
+
+Mixpost Pro Team 7.8.0 reopened at **10:22 a.m. PST on December 4, 2026**
+with [social.ducatix.com](https://social.ducatix.com) as the canonical URL.
+The old hostname still serves existing sessions, OAuth callbacks, incoming
+webhooks, APIs, and the Bluesky client metadata and JWKS.
+
+| Item | Verified value |
+| --- | --- |
+| Frozen image | `peachy/mixpost-pro:7.8.0-xsocial-bluesky-rehearsal` |
+| Immutable image ID | `sha256:50abfc80025657f7eca36da33840873339917a341856e7bdaa42da1474e5e46d` |
+| Runtime customization source | `bff3e9b` |
+| Hosted CI | All six PHP/Laravel combinations and the release guard passed at `34a7eec`, which updates only the homepage test. |
+| Source PR | [PR #38](https://github.com/DucatiXInc/mixpost/pull/38) |
+| Rollback image | `peachy/mixpost-pro:7.8.0-51fe0e0-20261128` |
+| Checkpoint and evidence | `/root/mixpost/backups/xsocial-cutover-20261204/` |
+
+The frozen candidate passed 219 checks and 124 restored-database regression
+checks. The app-only cutover preserved both Compose layers, 53 mount locations,
+database schema, MySQL and Redis identities, and existing networks. The
+license portal shows the active license bound to the new hostname.
+
+Production verification covered both hosts, all 334 served assets, a fresh
+Google sign-in, access to the Media Library, and both storage recovery probes.
+The production X app is **PeachyPost** (32610375). It retained both callbacks
+and accepted live OAuth 1.0a request-token calls for each. A live Bluesky refresh
+persisted the rotated token using the old OAuth identity and existing DPoP key.
+The full database checkpoint restored all 96 tables in network-isolated MySQL.
+The final read-only verifier passed 52 checks and the checkpoint operation
+recorded `state: accepted` at **10:32 a.m. PST**.
+
+Use `ROLLBACK.txt` in the checkpoint for the prior environment, startup guard,
+routes and image. Preserve current database writes when rolling back this
+image and configuration change.
+
 ## November 28 Pro 7.8.0 update
 
 Mixpost Pro Team **7.8.0** reopened at **11:28 a.m. PST on November 28, 2026**

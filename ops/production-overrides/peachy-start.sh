@@ -80,6 +80,22 @@ foreach (['app/Providers/AppServiceProvider.php', 'app/Console/Commands/CaptureI
 }
 $required[] = '/usr/local/bin/peachy-start.sh';
 $required[] = $assets.'manifest.json';
+if (getenv('MIXPOST_BLUESKY_CLIENT_ORIGIN') || is_file($root.$pro.'src/SocialProviders/Bluesky/OAuthClient.php')) {
+    $suite = $gate['suites']['bluesky-client-transition'] ?? [];
+    if (($suite['exitCode'] ?? null) !== 0 || ($suite['checks'] ?? 0) < 11
+        || !preg_match('/^[0-9a-f]{64}$/', $suite['testSha256'] ?? '')
+        || !preg_match('/^[0-9a-f]{64}$/', $suite['logSha256'] ?? '')) {
+        blocked('required suite bluesky-client-transition did not pass');
+    }
+    $required[] = '/var/www/html/config/peachy-bluesky.php';
+    $required = array_merge($required, array_map(fn($file) => $pro.$file, [
+        'src/SocialProviders/Bluesky/OAuthClient.php',
+        'src/SocialProviderManager.php',
+        'src/Http/Base/Controllers/Public/BlueskyOauthMetaController.php',
+        'src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php',
+        'src/SocialProviders/Bluesky/Concerns/UsesClientAssertion.php',
+    ]));
+}
 $files = $gate['files'] ?? [];
 if (!is_array($files) || !$files || empty($gate['mountInventory'])) blocked('missing file or mount inventory');
 foreach ($gate['mountInventory'] as $mount) {

@@ -16,6 +16,18 @@ spec.loader.exec_module(validator)
 WRAPPER = REPO / 'ops/production-overrides/peachy-start.sh'
 
 
+class DockerBindPathTest(unittest.TestCase):
+    def test_docker_desktop_vm_path_uses_mac_host_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host_file = Path(directory) / 'override.php'
+            host_file.touch()
+            mount = {'Source': '/host_mnt' + str(host_file)}
+            with patch.object(validator.sys, 'platform', 'darwin'):
+                self.assertEqual(validator.local_bind_source(mount), host_file)
+            with patch.object(validator.sys, 'platform', 'linux'):
+                self.assertEqual(validator.local_bind_source(mount), Path(mount['Source']))
+
+
 class StartupGuardTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -56,6 +68,20 @@ class StartupGuardTest(unittest.TestCase):
 
     def test_tested_release_passes_without_starting_artisan(self):
         self.check(passes=True)
+
+    def test_bluesky_transition_requires_its_suite_and_fingerprints(self):
+        for name in validator.BLUESKY_TRANSITION_FILES:
+            self.file(validator.PRO + '/' + name, 'tested Bluesky transition source')
+        self.file(validator.APP + '/config/peachy-bluesky.php', 'tested Bluesky transition configuration')
+        self.check()
+
+        _, checks = validator.BLUESKY_TRANSITION_SUITE
+        self.record['suites']['bluesky-client-transition'] = {
+            'exitCode': 0, 'checks': checks, 'testSha256': 'b' * 64, 'logSha256': 'c' * 64,
+        }
+        self.check(passes=True)
+        del self.record['files'][validator.PRO + '/src/SocialProviderManager.php']
+        self.check()
 
     def test_story_capture_files_cannot_be_removed_or_changed(self):
         saved = copy.deepcopy(self.record)
