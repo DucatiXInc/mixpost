@@ -59,8 +59,8 @@ so new authorizations use the transition origin. Mixpost records the issuing
 client with each new grant. Existing grants without an issuer use the primary
 origin. Reauthorize in each existing workspace connection, check the original
 account IDs and post assignments, and verify live rotating-token refresh before
-resuming publishing. An authorization started before the setting switch must be started
-again if its code is rejected. Keep the previous grants in a private recovery
+resuming publishing. If Bluesky rejects a code from before the switch, start
+the authorization again. Keep the previous grants in a private recovery
 checkpoint so a failed migration can restore them without rewinding posts.
 
 Keep the old metadata, JWKS and callback paths directly reachable on the old

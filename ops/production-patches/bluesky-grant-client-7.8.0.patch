@@ -8,7 +8,7 @@ index 404fdfd..b775ed1 100644
  use Inovector\Mixpost\Mixpost;
 +use Inovector\Mixpost\SocialProviders\Bluesky\OAuthClient;
  use Inovector\Mixpost\Support\SocialProviderResponse;
- 
+
  trait ManagesOAuth
 @@ -63,6 +64,7 @@ trait ManagesOAuth
                  'expires_in' => Carbon::now('UTC')->addSeconds($response['expires_in'])->timestamp,
@@ -19,7 +19,7 @@ index 404fdfd..b775ed1 100644
          } catch (OAuthInvalidGrant) {
              return [
 @@ -81,12 +83,13 @@ trait ManagesOAuth
- 
+
      public function refreshToken(?string $refreshToken = null): SocialProviderResponse
      {
 +        $clientId = OAuthClient::idForGrant($this->getAccessToken(), $this->clientId);
@@ -32,7 +32,7 @@ index 404fdfd..b775ed1 100644
 -            'client_assertion' => $this->getClientAssertion(),
 +            'client_assertion' => $this->getClientAssertion($clientId),
          ];
- 
+
          try {
 diff --git a/src/SocialProviders/Bluesky/Concerns/UsesClientAssertion.php b/src/SocialProviders/Bluesky/Concerns/UsesClientAssertion.php
 index 830a53b..33c9610 100644
@@ -41,18 +41,18 @@ index 830a53b..33c9610 100644
 @@ -11,9 +11,10 @@ trait UsesClientAssertion
  {
      protected const CLIENT_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
- 
+
 -    protected function getClientAssertion(): string
 +    protected function getClientAssertion(?string $clientId = null): string
      {
          $key = PrivateKey::load();
 +        $clientId ??= $this->clientId;
- 
+
          $head = [
              'alg' => $key::ALG,
 @@ -21,8 +22,8 @@ trait UsesClientAssertion
          ];
- 
+
          $payload = [
 -            'iss' => $this->clientId,
 -            'sub' => $this->clientId,

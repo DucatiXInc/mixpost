@@ -636,8 +636,8 @@
     "ops/comment-sync/src/InstagramCommentSnapshot.php",
     "ops/comment-sync/src/TtbInstagramCommentSync.php",
     "ops/production-patches/bluesky-client-transition-7.8.0.patch",
-    "ops/production-patches/bluesky-grant-client-7.8.0.patch",
-    "ops/production-patches/bluesky-rejected-authorization-7.8.0.patch"
+    "ops/production-patches/bluesky-rejected-authorization-7.8.0.patch",
+    "ops/production-patches/bluesky-grant-client-7.8.0.patch"
   ],
   "infrastructureFiles": [
     "ops/production-overrides/peachy-start.sh",
