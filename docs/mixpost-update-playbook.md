@@ -80,6 +80,8 @@ ops/upgrades/build-frozen-image.sh \
 
 The builder excludes environment files, runtime caches, logs, sessions, media and Composer credentials. Inspect the resulting image for absence of secrets and check its installed package/lock hash. Use a unique tag and record its immutable image ID.
 
+Apply the [X Social auth overlay](customizations/xsocial-auth.md) in the staged Pro package before compiling the frontend. The validator requires the reviewed sources in the frozen image.
+
 Build from the same five-input source layout exported by the validator (`resources`, `src`, `package.json`, `package-lock.json`, `vite.config.js`). Repeated builds may change generated CSS or chunk names; resolve a mismatch by rebuilding and retesting the exact image. Never normalize hashes, copy individual chunks or relax the byte comparison.
 
 Run `ops/scripts/verify-frozen-upload-release.py --image EXACT_CANDIDATE --output PRIVATE_AUDIT_DIRECTORY` on the Docker host. It tests exact Pro source, rebuilds the full frontend, and issues image-bound source/asset/override evidence only when all checks pass. It has no skip option. The [gate procedure](frozen-release-gates.md) explains staging this proof alongside current/previous tested release records in the existing storage volume. A passing upload contract does not replace the isolated database/provider rehearsal above.

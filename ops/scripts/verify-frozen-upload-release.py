@@ -429,6 +429,14 @@ def verify(image, output, baseline, candidate_overrides=None):
                 snapshot = work / ('app-source-' + name.replace('/', '-'))
                 run(['docker', 'cp', f'{temporary_container}:{APP}/{name}', str(snapshot)])
                 fingerprints[APP + '/' + name] = sha(snapshot)
+            register = json.loads((REPO / 'docs/customizations/modifications.json').read_text())
+            overlay = REPO / 'ops/production-overrides/pro-team'
+            for name in register['frontendBuildFiles']:
+                candidate = package / name
+                expected = sha(overlay / name)
+                if not candidate.is_file() or sha(candidate) != expected:
+                    raise RuntimeError(f'Frozen X Social auth source differs from the reviewed overlay: {name}')
+                fingerprints[PRO + '/' + name] = expected
             files, build_attempts, inputs = rebuild_and_compare(package, published, env, output)
             log = output / 'assets-build.log'
             readability_log = output / 'assets-readability.log'

@@ -25,6 +25,11 @@ def validate(root=ROOT, release_gate=None):
         assert (root / source).is_file(), f'Missing source: {source}'
         assert entry['status'] == 'required' and entry['acceptance'] and entry['retirement'], source
         assert (root / entry['documentation']).is_file(), f'Missing documentation: {source}'
+    frontend_root = root / 'ops/production-overrides/pro-team'
+    frontend_sources = {path.relative_to(frontend_root).as_posix()
+                        for path in (frontend_root / 'resources/js/Pages/Auth').rglob('*')
+                        if path.is_file()}
+    assert frontend_sources == set(register['frontendBuildFiles']), 'Unregistered or missing Pro auth build file'
     for source in register['imagePatchFiles']:
         assert (root / source).is_file(), f'Missing image patch: {source}'
     for source in register['infrastructureFiles']:
@@ -50,6 +55,10 @@ def validate(root=ROOT, release_gate=None):
         for source, entry in actual.items():
             expected_hash = hashlib.sha256((root / source).read_bytes()).hexdigest()
             assert gate.get('files', {}).get(entry['container']) == expected_hash, f'Candidate/source drift: {source}'
+        pro = '/var/www/html/vendor/inovector/mixpost-pro-team'
+        for source in frontend_sources:
+            expected_hash = hashlib.sha256((frontend_root / source).read_bytes()).hexdigest()
+            assert gate.get('files', {}).get(f'{pro}/{source}') == expected_hash, f'Candidate/auth source drift: {source}'
         expected_wrapper = hashlib.sha256((root / 'ops/production-overrides/peachy-start.sh').read_bytes()).hexdigest()
         assert gate.get('files', {}).get('/usr/local/bin/peachy-start.sh') == expected_wrapper, 'Candidate startup wrapper drift'
         print(f'PASS exact candidate matches all {len(entries)} registered sources and startup wrapper')

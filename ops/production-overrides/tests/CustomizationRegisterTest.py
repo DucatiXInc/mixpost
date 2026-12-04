@@ -20,6 +20,11 @@ class PreservationRegisterTest(unittest.TestCase):
         for directory in ['ops/production-overrides', 'ops/production-patches', 'ops/production-network', 'ops/comment-sync', 'docs/customizations']:
             shutil.copytree(ROOT / directory, self.root / directory)
         value = json.loads((ROOT/'docs/customizations/modifications.json').read_text())
+        for name in value['imagePatchFiles']:
+            destination = self.root / name
+            if not destination.exists():
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, destination)
         for entry in value['overrides']:
             destination = self.root/entry['documentation']
             if not destination.exists():
@@ -59,9 +64,20 @@ class PreservationRegisterTest(unittest.TestCase):
     def make_gate(self):
         register_data = json.loads((self.root/'docs/customizations/modifications.json').read_text())
         files = {entry['container']: hashlib.sha256((self.root/entry['source']).read_bytes()).hexdigest() for entry in register_data['overrides']}
+        for name in register_data['frontendBuildFiles']:
+            source = self.root / 'ops/production-overrides/pro-team' / name
+            files[f'/var/www/html/vendor/inovector/mixpost-pro-team/{name}'] = hashlib.sha256(source.read_bytes()).hexdigest()
         files['/usr/local/bin/peachy-start.sh'] = hashlib.sha256((self.root/'ops/production-overrides/peachy-start.sh').read_bytes()).hexdigest()
         gate = self.root/'candidate.json'; gate.write_text(json.dumps({'status':'passed','files':files})); return gate
     def test_exact_candidate_source_match(self): register.validate(self.root, self.make_gate())
+    def test_rejects_missing_auth_asset(self):
+        self.mutate(lambda value: value['frontendBuildFiles'].pop())
+        self.reject()
+    def test_rejects_auth_source_drift(self):
+        gate = self.make_gate()
+        path = self.root / 'ops/production-overrides/pro-team/resources/js/Pages/Auth/Login.vue'
+        path.write_text('stale auth page')
+        with self.assertRaises(AssertionError): register.validate(self.root, gate)
     def test_rejects_live_only_source_drift(self):
         gate = self.make_gate(); (self.root/'ops/production-overrides/ManagesInstagramResources.php').write_text('old source')
         with self.assertRaises(AssertionError): register.validate(self.root, gate)
