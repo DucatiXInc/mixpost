@@ -32,7 +32,13 @@ Roll back with the prior frozen image, route mount and app-name configuration.
 No database schema or provider setting changes are part of this customization.
 Require the same browser and auth-flow checks for an upstream replacement.
 
-The wordmark and mark come from the Annex X Social brand kit. The embedded Anton
+The layout matches the Backlot Monitor sign-in: on desktop the wordmark,
+tagline and the Ducati X lockup with "Backlot · Software for creators" sit
+vertically centred beside the card; on phones the wordmark and tagline head
+every auth page and the lockup closes it. The Ducati X lockup is live Anton text
+with the flat Beam-X, per the After Dark design system.
+
+The wordmark comes from the Annex X Social brand kit. The embedded Anton
 and Barlow font subsets come from the supplied design export, with their SIL
 Open Font Licenses alongside the assets.
 

@@ -604,6 +604,7 @@
     "resources/js/Pages/Auth/Login.vue",
     "resources/js/Pages/Auth/ResetPassword.vue",
     "resources/js/Pages/Auth/xsocial/BackLink.vue",
+    "resources/js/Pages/Auth/xsocial/DucatiX.vue",
     "resources/js/Pages/Auth/xsocial/Layout.vue",
     "resources/js/Pages/Auth/xsocial/OFL-Anton.txt",
     "resources/js/Pages/Auth/xsocial/OFL-Barlow.txt",
@@ -613,8 +614,6 @@
     "resources/js/Pages/Auth/xsocial/barlow-condensed-700.woff2",
     "resources/js/Pages/Auth/xsocial/barlow.woff2",
     "resources/js/Pages/Auth/xsocial/google.svg",
-    "resources/js/Pages/Auth/xsocial/mark.svg",
-    "resources/js/Pages/Auth/xsocial/shield.svg",
     "resources/js/Pages/Auth/xsocial/wordmark.svg"
   ],
   "imagePatchFiles": [
