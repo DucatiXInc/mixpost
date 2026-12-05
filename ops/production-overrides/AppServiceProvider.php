@@ -73,6 +73,12 @@ class AppServiceProvider extends ServiceProvider
             ], 200, ['Cache-Control' => 'no-store']))->name('peachy.health');
         }
 
+        // X Social: Sign in with Apple (docs/customizations/xsocial-auth.md). The class is baked into
+        // the frozen image; this mounted provider must still boot on an image that predates it.
+        if (class_exists(\App\Http\Controllers\XSocialAppleSignIn::class)) {
+            \App\Http\Controllers\XSocialAppleSignIn::boot($this->app);
+        }
+
         ResetPassword::createUrlUsing(function (object $notifiable, string $token): string {
             return route('mixpost.password.reset', [
                 'token' => $token,

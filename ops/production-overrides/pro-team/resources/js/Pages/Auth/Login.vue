@@ -8,6 +8,7 @@ import Eye from '@/Icons/Eye.vue'
 import EyeSlash from '@/Icons/EyeSlash.vue'
 import Layout from './xsocial/Layout.vue'
 import google from './xsocial/google.svg'
+import apple from './xsocial/apple.svg'
 
 defineOptions({ layout: Layout })
 
@@ -28,6 +29,10 @@ const form = useForm({ email: '', password: '', remember: false })
 const showPassword = ref(false)
 const passwordEnabled = computed(() => !props.sso.enabled || props.sso.allow_password_login)
 const isGoogle = computed(() => /^google$/i.test(props.sso.label.trim()))
+// Sign in with Apple is X Social's own route beside the package's single OIDC provider; the server
+// shares its start URL only when Apple is configured (XSocialAppleSignIn::boot).
+const appleUrl = computed(() => page.props.xsocialApple || null)
+const hasProvider = computed(() => props.sso.enabled || !!appleUrl.value)
 
 function submit() {
   form.post(route(`${routePrefix}.login`), {
@@ -58,7 +63,11 @@ function submit() {
     <img v-if="isGoogle" :src="google" alt="" width="20" height="20">
     Continue with {{ sso.label }}
   </a>
-  <div v-if="sso.enabled && passwordEnabled" class="xs-divider">or</div>
+  <a v-if="appleUrl" :href="appleUrl" class="xs-provider">
+    <img :src="apple" alt="" width="20" height="20">
+    Continue with Apple
+  </a>
+  <div v-if="hasProvider && passwordEnabled" class="xs-divider">or</div>
 
   <form v-if="passwordEnabled" class="xs-form" @submit.prevent="submit">
     <div class="xs-field">

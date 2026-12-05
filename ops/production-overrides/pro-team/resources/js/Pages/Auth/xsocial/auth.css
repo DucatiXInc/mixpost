@@ -215,6 +215,7 @@
   color: #e3e3e3;
 }
 .xs-provider:hover { border-color: var(--xs-cyan); }
+.xs-provider + .xs-provider { margin-top: 12px; }
 .xs-primary {
   min-height: 52px;
   background: var(--xs-cyan);
