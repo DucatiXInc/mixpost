@@ -1,0 +1,102 @@
+# Dashboard deploys for frozen releases
+
+The Infra dashboard's **Deploy now** button runs `ops/deploy/frozen_deploy.py`
+for Mixpost. It ships `main` onto the **same Pro version** that is running.
+A Pro version update is outside its scope and stays with the
+[update playbook](mixpost-update-playbook.md), because each upstream change that
+overlaps a customization needs Dan's decision.
+
+Dan chose this scope on December 5, 2026: one click for same-version rebuilds,
+with the isolated database rehearsal run only when the release changes a
+migration.
+
+## What one click does
+
+The Infra script `scripts/deploy-mixpost-frozen.sh` fetches this public
+repository into a local mirror, exports `main` into a new checkpoint
+(`/root/mixpost/backups/dashboard-<UTC>-<sha>/source`) and runs the deploy from
+that exact source. The deploy holds `/run/lock/infra-deploy-mixpost.lockdir` for
+the whole run, so manual Mixpost operations and other deploys wait.
+
+| Stage | What happens | Mutates production? |
+| --- | --- | --- |
+| Plan | `git diff` from the running `overrideCommit` to `main`, classified through the customization register | No |
+| Patch check | A changed `.patch` must already reverse-apply to the running image's Pro source | No |
+| Build | `FROM` the exact running image: changed image-baked files, the X Social overlay and freshly compiled assets; labels carry the source commit | No |
+| Validate | `verify-frozen-upload-release.py` (all suites, byte-identical frontend rebuild) and the register release gate; up to three builds when compiled assets do not reproduce | No |
+| Rehearse | Only when a migration changes: fresh dump restored into MySQL on an `--internal` network, candidate `migrate` + `mixpost:upgrade-database` twice, expected schema recorded | No |
+| Cutover | Busy check, maintenance, cron/Horizon pause, drain, checksummed dump and configuration checkpoint, gate staging, image reference swap, promotion check, inert initialization with data/schema/BIGINT comparison, guarded restart, identity checks, release record, reopen, smoke check | Yes |
+| Evidence | Full dump restored into network-disabled MySQL, exact previous image archived, both live storage probes | No |
+| Accept | `frozen_deploy.py accept`, run through `checkpoint-maintenance.py operation`; must record `state: accepted` | No |
+
+Evidence stays in the checkpoint: `plan.json`, `validated/`, `rehearsal/`,
+`drained/`, `evidence/`, `result.json` and `accepted-report.json`.
+
+## What it refuses
+
+A refused deploy changes nothing and tells you which playbook path applies.
+
+- A change to an infrastructure file: the startup guard (`peachy-start.sh`),
+  `uploads.ini` or the upload network experiment files.
+- A change to how overrides are delivered: added, removed or re-delivered
+  register entries, or a different bind mount set.
+- A new patch, patch tooling, or a changed patch that is not already in the
+  running image.
+- A removed image-baked file, or an unregistered file under
+  `ops/production-overrides/`.
+- A running container that is not the release recorded in
+  `/root/mixpost/frozen-release.json`, or a release commit that is not on `main`.
+- Publishing due within 15 minutes, queued publishing jobs, forced workers or
+  an active upload. These are checked before the build and again before
+  maintenance. Retry once they clear.
+
+Documentation, tests, the Lite package and these deploy tools do not change
+the runtime. When `main` has nothing else, the deploy reports
+`no-runtime-changes` and touches nothing.
+
+## Migrations
+
+One click supports **additive** migrations only: new tables, plus definition
+changes that leave every existing row identical. The rehearsal refuses a
+migration that drops a table or changes existing rows. Cutover requires the
+live schema before migration to match the rehearsal's starting schema, and
+the migrated schema to match the rehearsal's result exactly. Anything else
+uses the playbook's full rehearsal.
+
+## Rollback
+
+Automatic rollback restores the previous `.env`, both Compose files, the
+release record and changed mounts, then recreates only `mixpost` on the
+previous image. It runs while that is still safe: before replacement, and
+afterwards whenever the schema is unchanged. That includes a failed smoke check
+just after reopening, when no migration ran.
+
+With a migration, a failure after initialization leaves the app **in
+maintenance** for a person. Image-only rollback cannot reverse a migration. Use
+`drained/` together with the playbook's database-aware rollback.
+
+After acceptance, roll back the same way the X Social cutover's `ROLLBACK.txt`
+describes. The previous image is still loaded and archived as
+`previous-image.tar.gz`. Its configuration and mount snapshots are under
+`drained/configuration/`. The database dump is disaster-recovery material and
+must not overwrite later writes.
+
+## Limits
+
+- Acceptance is automated. It does not include an authenticated browser
+  session, a fresh Google sign-in or a live provider post. Its report records
+  `authenticatedBrowserVerified: false`. Check those yourself after a release
+  that touches them.
+- It deploys `main` only, never a branch or an older commit.
+- The deploy runs as root on the host from this public repository's `main`,
+  the same trust model as every dashboard deploy. Keep `main` protected.
+
+## Running it by hand
+
+Plan without changing anything:
+
+```sh
+python3 ops/deploy/frozen_deploy.py plan --git-dir MIRROR.git --target main --checkpoint /tmp/mixpost-plan
+```
+
+The offline tests for the planner are in `ops/deploy/tests/test_frozen_deploy.py`.
