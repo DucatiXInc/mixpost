@@ -33,7 +33,7 @@
   --xs-display-font: 'X Social Anton', Impact, sans-serif;
   display: grid;
   grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr);
-  grid-template-rows: minmax(min-content, 1fr) auto;
+  grid-template-rows: minmax(min-content, 1fr);
   min-height: 100vh;
   min-height: 100svh;
   background: radial-gradient(ellipse at 22% 40%, #19e3ff21, transparent 55%),
@@ -44,39 +44,66 @@
 }
 
 .xs-auth p, .xs-auth h1 { margin: 0; }
-.xs-mobile { display: none; }
 
+/*
+ * The Backlot apps' shared sign-in frame (X Social, Monitor, the xTap hero): the brand column is
+ * centred over the full height; lockup, tagline, then the Ducati X endorsement. Every product name
+ * is set at the same height: 112px, or a fifth of the column when the column is narrower (MONITOR,
+ * the longest lockup, fills it then), so the three apps' names always match.
+ */
 .xs-brand {
   grid-column: 1;
   grid-row: 1;
   display: flex;
   flex-direction: column;
-  gap: 48px;
+  justify-content: center;
+  gap: 36px;
   padding: 56px var(--xs-panel-inset) 48px;
+  container-type: inline-size;
 }
 
-.xs-endorsement, .xs-tagline, .xs-address-label, .xs-field label, .xs-divider {
+.xs-backlot, .xs-tagline, .xs-field label, .xs-divider {
   font-family: var(--xs-label-font);
   font-weight: 600;
   text-transform: uppercase;
 }
 
-.xs-endorsement {
-  color: var(--xs-yellow);
-  font-size: 13px;
-  letter-spacing: .3em;
-}
-
 .xs-brand-message {
   display: grid;
   gap: 28px;
-  margin-block: auto;
 }
 
 .xs-brand-message img {
   display: block;
-  width: min(100%, 520px);
-  height: auto;
+  width: auto;
+  height: min(112px, 20cqi);
+}
+
+/* Ducati X endorsement: the master lockup, a hairline, the Backlot family line. */
+.xs-endorsement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 20px;
+}
+
+.xs-ducatix {
+  display: block;
+  flex: none;
+  width: auto;
+  height: 28px;
+}
+
+.xs-endorsement-rule {
+  width: 1px;
+  height: 24px;
+  background: var(--xs-border);
+}
+
+.xs-backlot {
+  color: var(--xs-yellow);
+  font-size: 13px;
+  letter-spacing: .3em;
 }
 
 .xs-tagline {
@@ -85,48 +112,19 @@
   letter-spacing: .38em;
 }
 
-.xs-brand-message .xs-muted { font-size: 17px; }
-
-.xs-address {
-  grid-column: 1;
-  grid-row: 2;
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-  max-width: 520px;
-  margin: 0 var(--xs-panel-inset) 56px;
-  padding: 16px 18px;
-  border: 1px solid #ffd23f59;
-  border-radius: 4px;
-  background: var(--xs-panel);
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-
-.xs-address img, .xs-message svg {
+.xs-message svg {
   flex: none;
   width: 20px;
   height: 20px;
-  color: var(--xs-yellow);
 }
-
-.xs-address-label {
-  padding-bottom: 4px;
-  color: var(--xs-yellow);
-  font-size: 12px;
-  letter-spacing: .24em;
-}
-
-.xs-address strong { color: #fff; }
 
 .xs-auth-body {
   grid-column: 2;
-  grid-row: 1 / 3;
+  grid-row: 1;
   display: grid;
   place-items: center;
   min-width: 0;
   padding: 48px 24px;
-  border-inline-start: 1px solid #ffffff14;
 }
 
 .xs-card {
@@ -286,15 +284,31 @@
       radial-gradient(ellipse at 90% 100%, #a24bff1f, transparent 50%), var(--xs-ground);
   }
 
-  .xs-brand {
-    flex-direction: column-reverse;
-    align-items: center;
+  /* The brand panel dissolves: lockup + tagline lead the page, the endorsement goes to its foot. */
+  .xs-brand { display: contents; }
+  .xs-brand-message {
+    justify-items: center;
     gap: 10px;
-    padding: 0 0 4px;
+    padding-bottom: 4px;
   }
-  .xs-brand-message img { width: 188px; }
-  .xs-brand-message p, .xs-desktop, .xs-auth--recovery .xs-brand, .xs-auth--recovery .xs-address { display: none; }
-  .xs-endorsement { font-size: 11px; }
+  .xs-brand-message img { height: 46px; }
+  .xs-tagline {
+    font-size: 14px;
+    letter-spacing: .32em;
+    text-align: center;
+  }
+  .xs-endorsement-rule,
+  .xs-auth--recovery .xs-brand-message, .xs-auth--recovery .xs-endorsement { display: none; }
+  .xs-endorsement {
+    order: 1;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid #ffffff14;
+  }
+  .xs-ducatix { height: 22px; }
+  .xs-backlot { font-size: 11px; text-align: center; }
 
   .xs-auth-body, .xs-card { display: contents; }
   .xs-heading { gap: 6px; }
@@ -303,19 +317,6 @@
   .xs-form { gap: 16px; }
   .xs-field label, .xs-divider { line-height: 1.2; }
   .xs-footer { border-top: 0; padding-top: 0; }
-  .xs-address {
-    order: 1;
-    display: block;
-    align-self: center;
-    max-width: 350px;
-    margin: auto 0 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    text-align: center;
-  }
-  .xs-address img, .xs-address-label { display: none; }
-  .xs-address .xs-mobile { display: block; font-size: 13px; }
   .xs-back img { display: block; }
   .xs-back a { min-height: 44px; }
   .xs-auth--recovery { gap: 24px; }
