@@ -44,65 +44,72 @@
 }
 
 .xs-auth p, .xs-auth h1 { margin: 0; }
-.xs-mobile { display: none; }
 
+/*
+ * The Backlot apps' shared sign-in frame (X Social, Monitor, the xTap hero): the brand column is
+ * centred over the full height; lockup, tagline, then the Ducati X endorsement. Every product name
+ * is set at the same height: 112px, or a fifth of the column when the column is narrower (MONITOR,
+ * the longest lockup, fills it then), so the three apps' names always match.
+ */
 .xs-brand {
   grid-column: 1;
   grid-row: 1;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 28px;
-  min-width: 0;
-  padding: 56px var(--xs-panel-inset);
+  gap: 36px;
+  padding: 56px var(--xs-panel-inset) 48px;
+  container-type: inline-size;
 }
 
-.xs-tagline, .xs-network-label, .xs-field label, .xs-divider {
+.xs-backlot, .xs-tagline, .xs-field label, .xs-divider {
   font-family: var(--xs-label-font);
   font-weight: 600;
   text-transform: uppercase;
 }
 
-.xs-brand img {
+.xs-brand-message {
+  display: grid;
+  gap: 28px;
+}
+
+.xs-brand-message img {
   display: block;
-  width: min(100%, 520px);
-  height: auto;
+  width: auto;
+  height: min(112px, 20cqi);
+}
+
+/* Ducati X endorsement: the master lockup, a hairline, the Backlot family line. */
+.xs-endorsement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 20px;
+}
+
+.xs-ducatix {
+  display: block;
+  flex: none;
+  width: auto;
+  height: 28px;
+}
+
+.xs-endorsement-rule {
+  width: 1px;
+  height: 24px;
+  background: var(--xs-border);
+}
+
+.xs-backlot {
+  color: var(--xs-yellow);
+  font-size: 13px;
+  letter-spacing: .3em;
 }
 
 .xs-tagline {
   color: var(--xs-cyan);
   font-size: 20px;
   letter-spacing: .38em;
-}
-
-.xs-network {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px 20px;
-  padding-top: 8px;
-}
-
-.xs-ducatix {
-  display: inline-flex;
-  align-items: center;
-  gap: .12em;
-  color: #fff;
-  font: 400 32px/1 var(--xs-display-font);
-  letter-spacing: .02em;
-}
-.xs-ducatix svg { width: .98em; height: .98em; overflow: visible; }
-
-.xs-network-rule {
-  width: 1px;
-  height: 24px;
-  background: var(--xs-border);
-}
-
-.xs-network-label {
-  color: var(--xs-yellow);
-  font-size: 13px;
-  letter-spacing: .3em;
 }
 
 .xs-message svg {
@@ -118,7 +125,6 @@
   place-items: center;
   min-width: 0;
   padding: 48px 24px;
-  border-inline-start: 1px solid #ffffff14;
 }
 
 .xs-card {
@@ -277,16 +283,30 @@
       radial-gradient(ellipse at 90% 100%, #a24bff1f, transparent 50%), var(--xs-ground);
   }
 
-  .xs-brand {
-    justify-content: flex-start;
-    align-items: center;
+  /* The brand panel dissolves: lockup + tagline lead the page, the endorsement goes to its foot. */
+  .xs-brand { display: contents; }
+  .xs-brand-message {
+    justify-items: center;
     gap: 10px;
-    padding: 0 0 4px;
+    padding-bottom: 4px;
   }
-  .xs-brand img { width: 188px; }
-  .xs-tagline { font-size: 14px; letter-spacing: .32em; text-align: center; }
-  .xs-desktop { display: none; }
-  .xs-mobile { display: block; }
+  .xs-brand-message img { height: 46px; }
+  .xs-tagline {
+    font-size: 14px;
+    letter-spacing: .32em;
+    text-align: center;
+  }
+  .xs-endorsement-rule { display: none; }
+  .xs-endorsement {
+    order: 1;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid #ffffff14;
+  }
+  .xs-ducatix { height: 22px; }
+  .xs-backlot { font-size: 11px; text-align: center; }
 
   .xs-auth-body, .xs-card { display: contents; }
   .xs-heading { gap: 6px; }
@@ -295,19 +315,5 @@
   .xs-form { gap: 16px; }
   .xs-field label, .xs-divider { line-height: 1.2; }
   .xs-footer { border-top: 0; padding-top: 0; }
-  .xs-back { justify-content: flex-start; }
   .xs-back a { min-height: 44px; }
-  .xs-network-footer {
-    margin-top: auto;
-    padding-top: 16px;
-    border-top: 1px solid #ffffff14;
-  }
-  .xs-network-footer .xs-network {
-    flex-direction: column;
-    gap: 10px;
-    padding-top: 0;
-  }
-  .xs-network-footer .xs-ducatix { font-size: 25px; }
-  .xs-network-footer .xs-network-rule { display: none; }
-  .xs-network-footer .xs-network-label { font-size: 11px; }
 }
