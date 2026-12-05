@@ -612,9 +612,9 @@
     "resources/js/Pages/Auth/xsocial/barlow-condensed-600.woff2",
     "resources/js/Pages/Auth/xsocial/barlow-condensed-700.woff2",
     "resources/js/Pages/Auth/xsocial/barlow.woff2",
+    "resources/js/Pages/Auth/xsocial/ducati-x.svg",
     "resources/js/Pages/Auth/xsocial/google.svg",
     "resources/js/Pages/Auth/xsocial/mark.svg",
-    "resources/js/Pages/Auth/xsocial/shield.svg",
     "resources/js/Pages/Auth/xsocial/wordmark.svg"
   ],
   "imagePatchFiles": [

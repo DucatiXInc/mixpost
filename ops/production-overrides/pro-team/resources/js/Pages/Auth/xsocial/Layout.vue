@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { usePage } from '@inertiajs/vue3'
-import shield from './shield.svg'
+import ducatix from './ducati-x.svg'
 import wordmark from './wordmark.svg'
 import './auth.css'
 
@@ -11,14 +11,17 @@ const recovery = computed(() => page.component !== 'Auth/Login')
 
 <template>
   <main class="xs-auth" :class="{ 'xs-auth--recovery': recovery }">
+    <!-- The Backlot apps' shared sign-in frame (X Social, Monitor, the xTap hero): lockup, tagline,
+         then the Ducati X endorsement, centred in the brand column. -->
     <section class="xs-brand" aria-label="About X Social">
-      <p class="xs-endorsement">
-        Backlot · Ducati X<span class="xs-desktop"> · Software for creators</span>
-      </p>
       <div class="xs-brand-message">
-        <img :src="wordmark" alt="X Social" width="414" height="101">
+        <img :src="wordmark" alt="X Social" width="464" height="112">
         <p class="xs-tagline">Every platform. One board.</p>
-        <p class="xs-muted">Plan, schedule and publish to every account from one place.</p>
+      </div>
+      <div class="xs-endorsement">
+        <img :src="ducatix" class="xs-ducatix" alt="Ducati X" width="103" height="28">
+        <span class="xs-endorsement-rule" aria-hidden="true"></span>
+        <p class="xs-backlot">Backlot · Software for creators</p>
       </div>
     </section>
 
@@ -27,19 +30,5 @@ const recovery = computed(() => page.component !== 'Auth/Login')
         <slot />
       </div>
     </section>
-
-    <aside class="xs-address">
-      <img :src="shield" alt="" width="20" height="20">
-      <div>
-        <p class="xs-address-label">New address</p>
-        <p class="xs-muted xs-desktop">
-          X Social now lives at <strong>social.ducatix.com</strong>, formerly mixpost.peachyhq.com.
-          Sign in with the same account and password.
-        </p>
-        <p class="xs-muted xs-mobile">
-          New address: social.ducatix.com, formerly mixpost.peachyhq.com. Same account, same password.
-        </p>
-      </div>
-    </aside>
   </main>
 </template>
