@@ -31,4 +31,6 @@ COPY PublishingMediaFallback.php /var/www/html/vendor/inovector/mixpost-pro-team
 COPY PostPublishingRecoveryNotification.php /var/www/html/vendor/inovector/mixpost-pro-team/src/Notifications/PostPublishingRecoveryNotification.php
 COPY BlueskyOAuthClient.php /var/www/html/vendor/inovector/mixpost-pro-team/src/SocialProviders/Bluesky/OAuthClient.php
 COPY peachy-bluesky.php /var/www/html/config/peachy-bluesky.php
+COPY XSocialAppleSignIn.php /var/www/html/app/Http/Controllers/XSocialAppleSignIn.php
+COPY peachy-xsocial-apple.php /var/www/html/config/peachy-xsocial-apple.php
 RUN chmod 0644 /var/www/html/vendor/inovector/mixpost-pro-team/src/SocialProviders/Bluesky/OAuthClient.php /var/www/html/vendor/inovector/mixpost-pro-team/src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php

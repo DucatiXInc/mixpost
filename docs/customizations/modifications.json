@@ -326,7 +326,7 @@
       "container": "/var/www/html/vendor/inovector/mixpost-pro-team/src/Schedule.php",
       "status": "required",
       "documentation": "docs/customizations/x-post-refresh.md",
-      "acceptance": "TwitterAnalyticsCadenceTest.php verifies rolling disjoint 0\u20133/3\u20137/7\u201330/30\u201390/90+ day windows, eight recent refreshes per UTC day and authorized active accounts; exact-candidate gate, restored-database rehearsal and runtime schedule/startup verification; preserve local-media delivery and other provider schedules; preserve upstream daily mixpost:prune-video-frames on Pro 7.6 and later",
+      "acceptance": "TwitterAnalyticsCadenceTest.php verifies rolling disjoint 0–3/3–7/7–30/30–90/90+ day windows, eight recent refreshes per UTC day and authorized active accounts; exact-candidate gate, restored-database rehearsal and runtime schedule/startup verification; preserve local-media delivery and other provider schedules; preserve upstream daily mixpost:prune-video-frames on Pro 7.6 and later",
       "retirement": "Equivalent failure/recovery behavior must pass on pristine upstream, compiled assets, rehearsal and runtime; retain the behavior contract"
     },
     {
@@ -597,6 +597,24 @@
       "documentation": "docs/customizations/xsocial-auth.md",
       "acceptance": "Frozen candidate verifies dual-host OAuth metadata, callbacks, and a refresh using existing Bluesky client identity",
       "retirement": "Retain until all affected grants are reauthorized under the succeeding Bluesky client identity"
+    },
+    {
+      "source": "ops/production-overrides/XSocialAppleSignIn.php",
+      "container": "/var/www/html/app/Http/Controllers/XSocialAppleSignIn.php",
+      "delivery": "frozen-image",
+      "status": "required",
+      "documentation": "docs/customizations/xsocial-auth.md",
+      "acceptance": "Frozen candidate: tests/XSocialAppleSignInTest.php passes; the sign-in page shows Continue with Apple only when configured; a real Apple sign-in on social.ducatix.com signs an existing user in and an unknown Apple ID is refused",
+      "retirement": "An upstream Pro release that offers Apple alongside the OIDC provider must pass the same existing-user, refusal and form_post callback checks"
+    },
+    {
+      "source": "ops/production-overrides/peachy-xsocial-apple.php",
+      "container": "/var/www/html/config/peachy-xsocial-apple.php",
+      "delivery": "frozen-image",
+      "status": "required",
+      "documentation": "docs/customizations/xsocial-auth.md",
+      "acceptance": "Frozen candidate: tests/XSocialAppleSignInTest.php passes; the sign-in page shows Continue with Apple only when configured; a real Apple sign-in on social.ducatix.com signs an existing user in and an unknown Apple ID is refused",
+      "retirement": "An upstream Pro release that offers Apple alongside the OIDC provider must pass the same existing-user, refusal and form_post callback checks"
     }
   ],
   "frontendBuildFiles": [
@@ -614,7 +632,8 @@
     "resources/js/Pages/Auth/xsocial/barlow.woff2",
     "resources/js/Pages/Auth/xsocial/ducati-x.svg",
     "resources/js/Pages/Auth/xsocial/google.svg",
-    "resources/js/Pages/Auth/xsocial/wordmark.svg"
+    "resources/js/Pages/Auth/xsocial/wordmark.svg",
+    "resources/js/Pages/Auth/xsocial/apple.svg"
   ],
   "imagePatchFiles": [
     "ops/scripts/stage-pro-xsocial-auth.py",

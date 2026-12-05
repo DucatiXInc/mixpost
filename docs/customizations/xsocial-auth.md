@@ -42,6 +42,55 @@ The wordmark comes from the Annex X Social brand kit. The embedded Anton
 and Barlow font subsets come from the supplied design export, with their SIL
 Open Font Licenses alongside the assets.
 
+## Sign in with Apple
+
+"Continue with Apple" sits under the Google option on the sign-in page. Mixpost
+Pro's OIDC manager runs exactly one provider (Google), so Apple is a separate,
+X Social-owned path: `XSocialAppleSignIn.php` (baked into the frozen image as
+`app/Http/Controllers/XSocialAppleSignIn.php`) and its config
+`peachy-xsocial-apple.php`, booted from the mounted `AppServiceProvider.php`
+behind a `class_exists` guard so the provider still boots on an older image.
+
+It signs in **existing users only**: a linked Apple identity
+(`mixpost_user_identities`, provider `apple`), else a user whose email matches
+Apple's verified email, which is then linked. It never creates a user, so an
+Apple "Hide My Email" relay address is refused unless that identity was linked
+before. Like the Google callback it logs in with remember-me and does not ask
+for a second factor.
+
+Routes, under the Mixpost core path:
+
+- `GET auth/apple/redirect` (web, guest): single-use state + nonce in the cache,
+  bound to the browser's session; redirects to Apple with `response_mode=form_post`.
+- `POST auth/apple/callback`, **no middleware**: Apple's form_post is a
+  cross-site POST, so the Lax session cookie is absent. Starting a session there
+  would overwrite the browser's own session cookie, and CSRF would reject it.
+  It pulls the state, exchanges the code (client secret = ES256 JWT minted from
+  the key, 180-day maximum), verifies the ID token against Apple's published
+  keys (issuer, audience, expiry, nonce), and 303-redirects with a single-use
+  ticket.
+- `GET auth/apple/complete` (web): a same-site top-level GET, so the browser's
+  session arrives; the ticket is honoured only by the session that started the
+  sign-in.
+
+Apple configuration (Apple Developer, team `M6YZ5DCAUV`): Services ID
+`com.ducatix.xsocial.web` ("xSocial"), primary App ID
+`com.peachyhq.touch`, domain `social.ducatix.com`, return URL
+`https://social.ducatix.com/mixpost/auth/apple/callback`. Environment:
+`XSOCIAL_APPLE_CLIENT_ID=com.ducatix.xsocial.web` plus the team's shared Sign
+in with Apple key `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (PEM on
+one line, escaped newlines; the same key xMonitor, xBooking and xTap use). Any
+value empty = no Apple button.
+
+Checks, in the candidate runtime (no PHPUnit there):
+`tests/XSocialAppleSignInTest.php` (19 checks: authorize URL, client-secret
+signature, ID-token issuer/audience/expiry/nonce/forgery refusals) and
+`tests/XSocialAppleRoutesTest.php` (callback has no middleware, redirect and
+complete run in the web session, the shared start URL appears only when
+configured, all three routes survive `route:cache`). After cutover, sign in
+with a real Apple ID on `social.ducatix.com` for an existing user, and confirm
+an unknown Apple ID is refused with the invite message.
+
 ## Bluesky during the hostname transition
 
 Apply the `bluesky-client-transition-7.8.0.patch`,

@@ -379,6 +379,18 @@
       "host": "peachy-bluesky.php",
       "container": "/var/www/html/config/peachy-bluesky.php",
       "delivery": "frozen-image"
+    },
+    {
+      "source": "ops/production-overrides/XSocialAppleSignIn.php",
+      "host": "XSocialAppleSignIn.php",
+      "container": "/var/www/html/app/Http/Controllers/XSocialAppleSignIn.php",
+      "delivery": "frozen-image"
+    },
+    {
+      "source": "ops/production-overrides/peachy-xsocial-apple.php",
+      "host": "peachy-xsocial-apple.php",
+      "container": "/var/www/html/config/peachy-xsocial-apple.php",
+      "delivery": "frozen-image"
     }
   ],
   "compatibility": {
