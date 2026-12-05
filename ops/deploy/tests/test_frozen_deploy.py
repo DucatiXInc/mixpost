@@ -95,9 +95,74 @@ class PlannerTest(unittest.TestCase):
             plan([('M', 'docs/customizations/modifications.json')], new=new)
         self.assertEqual(caught.exception.code, 'register-structure')
 
+    def apple_release(self):
+        """Tonight's Apple sign-in: two newly registered image-baked files (December 5, 2026)."""
+        sources = ('ops/production-overrides/XSocialAppleSignIn.php', 'ops/production-overrides/peachy-xsocial-apple.php')
+        old, old_manifest = copy.deepcopy(REGISTER), copy.deepcopy(MANIFEST)
+        old['overrides'] = [o for o in old['overrides'] if o['source'] not in sources]
+        old_manifest['overrides'] = [o for o in old_manifest['overrides'] if o['source'] not in sources]
+        return sources, old, old_manifest
+
+    def test_new_image_baked_file_ships_like_a_changed_one(self):
+        sources, old, old_manifest = self.apple_release()
+        result = plan([('A', source) for source in sources] + [('M', 'docs/customizations/modifications.json'),
+                      ('M', 'ops/production-overrides/deployment-manifest.json')], old=old, old_manifest=old_manifest)
+        self.assertEqual(result['imageFiles'], [
+            {'source': sources[0], 'container': '/var/www/html/app/Http/Controllers/XSocialAppleSignIn.php', 'new': True},
+            {'source': sources[1], 'container': '/var/www/html/config/peachy-xsocial-apple.php', 'new': True}])
+        self.assertEqual(result['migrations'], [])
+        self.assertFalse(result['noop'])
+
+    def test_newly_registered_file_must_be_added_by_the_change(self):
+        sources, old, old_manifest = self.apple_release()
+        for changes in ([('A', sources[0])], [('A', sources[0]), ('M', sources[1])]):
+            with self.assertRaises(fd.Refused) as caught:
+                plan(changes, old=old, old_manifest=old_manifest)
+            self.assertEqual(caught.exception.code, 'register-structure')
+
+    def test_manifest_must_list_the_new_image_file(self):
+        sources, old, _ = self.apple_release()
+        with self.assertRaises(fd.Refused) as caught:
+            plan([('A', source) for source in sources], old=old, old_manifest=MANIFEST, new_manifest=copy.deepcopy(
+                {**MANIFEST, 'overrides': [o for o in MANIFEST['overrides'] if o['source'] != sources[1]]}))
+        self.assertEqual(caught.exception.code, 'manifest-mismatch')
+
+    def test_image_recipe_may_only_add_the_new_copy_lines(self):
+        sources, old, old_manifest = self.apple_release()
+        result = plan([('A', s) for s in sources] + [('M', fd.IMAGE_RECIPE)], old=old, old_manifest=old_manifest)
+        self.assertTrue(result['recipeCheck'])
+        target = (ROOT / fd.IMAGE_RECIPE).read_text()
+        added = {item['source']: item['container'] for item in result['imageFiles']}
+        base = '\n'.join(line for line in target.splitlines()
+                         if 'XSocialAppleSignIn' not in line and 'peachy-xsocial-apple' not in line) + '\n'
+        self.assertTrue(fd.recipe_only_adds(base, target, added, MANIFEST))
+        self.assertFalse(fd.recipe_only_adds(base, target + 'RUN rm -rf /tmp\n', added, MANIFEST))
+        self.assertFalse(fd.recipe_only_adds(base.replace('COPY', 'ADD', 1), target, added, MANIFEST))
+        with self.assertRaises(fd.Refused) as caught:
+            plan([('M', fd.IMAGE_RECIPE)])
+        self.assertEqual(caught.exception.code, 'image-patch')
+
+    def test_new_bind_override_is_still_refused(self):
+        new = copy.deepcopy(REGISTER)
+        new['overrides'].append({'source': 'ops/production-overrides/NewMount.php', 'host': 'NewMount.php',
+                                 'container': '/var/www/html/app/NewMount.php'})
+        with self.assertRaises(fd.Refused) as caught:
+            plan([('A', 'ops/production-overrides/NewMount.php')], new=new)
+        self.assertEqual(caught.exception.code, 'register-structure')
+
+    def test_new_image_file_cannot_take_a_registered_path(self):
+        new = copy.deepcopy(REGISTER)
+        taken = first(REGISTER['overrides'], delivery='frozen-image')
+        new['overrides'].append({'source': 'ops/production-overrides/Shadow.php', 'container': taken['container'],
+                                 'delivery': 'frozen-image'})
+        with self.assertRaises(fd.Refused) as caught:
+            plan([('A', 'ops/production-overrides/Shadow.php')], new=new)
+        self.assertEqual(caught.exception.code, 'register-structure')
+
     def test_mount_set_change_is_refused(self):
         new_manifest = copy.deepcopy(MANIFEST)
-        new_manifest['overrides'].pop()
+        bound = next(i for i, o in enumerate(new_manifest['overrides']) if o.get('delivery') != 'frozen-image')
+        new_manifest['overrides'].pop(bound)
         with self.assertRaises(fd.Refused) as caught:
             plan([], new_manifest=new_manifest)
         self.assertEqual(caught.exception.code, 'mount-set')
