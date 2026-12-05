@@ -265,9 +265,13 @@ class Deploy:
         with (self.evidence / 'stages.log').open('a') as record:
             record.write(now() + ' ' + message + '\n')
 
-    def logged(self, argv, name, **kwargs):
+    def logged(self, argv, name, timeout=1800, **kwargs):
+        # Every external step is bounded: a hung build must not hold the Mixpost lock forever.
         with (self.evidence / (name + '.private.log')).open('wb') as record:
-            result = subprocess.run(argv, stdout=record, stderr=record, **kwargs)
+            try:
+                result = subprocess.run(argv, stdout=record, stderr=record, timeout=timeout, **kwargs)
+            except subprocess.TimeoutExpired:
+                raise RuntimeError(f'{name} timed out after {timeout}s; see evidence/{name}.private.log')
         if result.returncode:
             raise RuntimeError(f'{name} failed; see evidence/{name}.private.log')
 
@@ -382,7 +386,7 @@ class Deploy:
                   f"LABEL com.ducatix.mixpost.dashboard-deploy=\"{self.checkpoint.name}\""]
         (context / 'Dockerfile').write_text('\n'.join(lines) + '\n')
         (context / '.dockerignore').write_text('package\n')
-        self.logged(['docker', 'build', '--pull=false', '-t', tag, str(context)], f'build-{attempt}-image')
+        self.logged(['docker', 'build', '--pull=false', '-t', tag, str(context)], f'build-{attempt}-image', timeout=3600)
         image_id = output(['docker', 'image', 'inspect', tag, '--format', '{{.Id}}']).decode().strip()
         labels = json.loads(output(['docker', 'image', 'inspect', tag, '--format', '{{json .Config.Labels}}']))
         if labels.get('com.ducatix.mixpost.overrides') != plan['target']:
@@ -399,7 +403,10 @@ class Deploy:
             mapping = {dest: str(SOURCE / path) for dest, path in plan['bindChanges'].items()}
             write_json(self.checkpoint / 'candidate-overrides.json', mapping)
             args += ['--candidate-overrides', str(self.checkpoint / 'candidate-overrides.json')]
-        result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=5400)
+        except subprocess.TimeoutExpired:
+            raise DeployFailed('validation-failed', 'The frozen release validator timed out after 90 minutes')
         (self.evidence / 'validator.private.log').write_text(result.stdout)
         if result.returncode:
             asset_mismatch = 'not built from the tested source' in result.stdout or 'No exact source/build match' in result.stdout
@@ -457,7 +464,7 @@ class Deploy:
             for label, args in (('migrate', ['migrate', '--force']), ('upgrade-database', ['mixpost:upgrade-database', '--force']),
                                 ('migrate-again', ['migrate', '--force'])):
                 self.logged(['docker', 'run', '--rm', '--network', network, '--env-file', str(env_file), '--entrypoint', 'php',
-                             image_id, 'artisan', *args], 'rehearsal-' + label)
+                             image_id, ROOT + '/artisan', *args], 'rehearsal-' + label)
             after_schema = candidate_php(TOOLS / 'schema-snapshot.php', 'expected-schema')
             after_data = candidate_php(TOOLS / 'data-fingerprint-all.php', 'after-database')
         finally:
