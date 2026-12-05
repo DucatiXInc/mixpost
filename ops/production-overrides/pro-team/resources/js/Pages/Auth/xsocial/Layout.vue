@@ -1,16 +1,11 @@
 <script setup>
-import { computed } from 'vue'
-import { usePage } from '@inertiajs/vue3'
 import ducatix from './ducati-x.svg'
 import wordmark from './wordmark.svg'
 import './auth.css'
-
-const page = usePage()
-const recovery = computed(() => page.component !== 'Auth/Login')
 </script>
 
 <template>
-  <main class="xs-auth" :class="{ 'xs-auth--recovery': recovery }">
+  <main class="xs-auth">
     <!-- The Backlot apps' shared sign-in frame (X Social, Monitor, the xTap hero): lockup, tagline,
          then the Ducati X endorsement, centred in the brand column. -->
     <section class="xs-brand" aria-label="About X Social">

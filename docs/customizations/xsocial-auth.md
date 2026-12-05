@@ -32,7 +32,13 @@ Roll back with the prior frozen image, route mount and app-name configuration.
 No database schema or provider setting changes are part of this customization.
 Require the same browser and auth-flow checks for an upstream replacement.
 
-The wordmark and mark come from the Annex X Social brand kit. The embedded Anton
+The layout is the shared Backlot sign-in frame (Monitor's sign-in is the
+reference). On phones every auth page, recovery included, opens with the
+wordmark and tagline and closes with the Ducati X endorsement; the recovery back
+link carries no mark. The Ducati X logo (`ducati-x.svg`) is the xTap identity
+kit's logo for dark grounds.
+
+The wordmark comes from the Annex X Social brand kit. The embedded Anton
 and Barlow font subsets come from the supplied design export, with their SIL
 Open Font Licenses alongside the assets.
 

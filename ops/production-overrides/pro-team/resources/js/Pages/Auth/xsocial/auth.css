@@ -246,7 +246,6 @@
 .xs-back { align-items: center; }
 .xs-back a { display: inline-flex; align-items: center; min-height: 32px; gap: 6px; }
 .xs-back svg { width: 16px; height: 16px; }
-.xs-back img { display: none; }
 .xs-confirmation-icon { width: 40px; height: 40px; color: var(--xs-cyan); }
 
 .xs-footer {
@@ -297,8 +296,7 @@
     letter-spacing: .32em;
     text-align: center;
   }
-  .xs-endorsement-rule,
-  .xs-auth--recovery .xs-brand-message, .xs-auth--recovery .xs-endorsement { display: none; }
+  .xs-endorsement-rule { display: none; }
   .xs-endorsement {
     order: 1;
     flex-direction: column;
@@ -317,9 +315,5 @@
   .xs-form { gap: 16px; }
   .xs-field label, .xs-divider { line-height: 1.2; }
   .xs-footer { border-top: 0; padding-top: 0; }
-  .xs-back img { display: block; }
   .xs-back a { min-height: 44px; }
-  .xs-auth--recovery { gap: 24px; }
-  .xs-auth--recovery .xs-heading { margin-top: 24px; }
-  .xs-auth .xs-google-note { margin-top: auto; text-align: center; }
 }

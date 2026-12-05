@@ -62,9 +62,5 @@ function submit() {
       <Envelope aria-hidden="true" />
       <p>If an account matches that email, we’ll send you a reset link. Check your spam folder if it doesn’t arrive.</p>
     </aside>
-    <p class="xs-google-note xs-muted">
-      Signed in with Google before?
-      <Link :href="route(`${routePrefix}.login`)" class="xs-link">Return to sign in</Link>.
-    </p>
   </template>
 </template>
