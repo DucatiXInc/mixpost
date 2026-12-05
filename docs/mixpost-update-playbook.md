@@ -59,6 +59,10 @@ bundles and referenced tools remain local under the [checkpoint storage policy](
 
 ## 3. Rehearse in isolation
 
+Required for every Pro version update. A same-version dashboard deploy runs a
+narrower, automated version of this rehearsal only when a migration changes; see
+[dashboard deploys](dashboard-deploys.md).
+
 1. Restore the database dump to **separate MySQL and Redis containers** on a Docker `--internal` network. The candidate must not join production networks or mount writable production storage.
 2. Copy the application key only through protected host files so the copied database remains readable. Override database/Redis hosts, mailer to `log`, broadcasts to `log`, sessions/cache to isolated stores. Run no cron or Horizon. Block outbound networking even when HTTP is faked in tests.
 3. Apply the complete candidate manifest. Run package discovery, publish the packaged assets, normal migrations, and `mixpost:upgrade-database --force`. Review every migration, including column drops. Check existing users/workspaces/accounts/posts/media and provider IDs survive, and validate new per-account statuses and schedules.
@@ -101,9 +105,21 @@ accepted change. The November 16 Facebook insights repair widened
 history; preserve that field and data through both the upgrade and recovery.
 Never use a pre-repair database dump for this update's rollback.
 
-### Infra dashboard limitation
+### Infra dashboard deploys
 
-The legacy `deploy-mixpost.sh` pulls the vendor `latest` image and cannot freeze Composer resolution or undo database migrations. Do not use its generic Deploy/Rollback buttons for this major-version release. The frozen image uses a different configured image reference so the old updater's preflight refuses it. Until Infra is upgraded to this release contract, use this reviewed playbook for subsequent updates. Never retag a frozen release as vendor `latest` to bypass that guard.
+Same-version releases from `main` use the dashboard's **Deploy now**, which
+runs [`ops/deploy/frozen_deploy.py`](dashboard-deploys.md). It covers changed
+image-baked files, mounted overrides and the X Social frontend. It refuses
+Pro version changes, startup guard or infrastructure changes, new or unapplied
+patches and changes to the mount set; those use this playbook. Dan approved on
+December 5, 2026 that a same-version dashboard deploy runs the isolated
+restored-database rehearsal (Section 3) only when the release changes a
+migration. It supports additive migrations only. Every other gate in this
+section still runs on each deploy: the exact-candidate validator, the
+checksummed drained checkpoint, inert initialization with data, schema and
+BIGINT comparison, identity checks, and the checkpoint acceptance wrapper.
+
+The legacy `deploy-mixpost.sh` pulls the vendor `latest` image and cannot freeze Composer resolution or undo database migrations. Never use it, and never retag a frozen release as vendor `latest` to bypass its guard.
 
 ## 5. Rollback
 

@@ -27,6 +27,9 @@ After candidate validation, run `check-customization-register.py --release-gate`
 against its evidence; every registered source and startup wrapper must match.
 
 Follow `docs/mixpost-update-playbook.md` and `docs/frozen-release-gates.md`.
+Same-version releases from `main` deploy from the Infra dashboard through
+`ops/deploy/frozen_deploy.py` (`docs/dashboard-deploys.md`); keep its planner
+rules, tests and the playbook in step. Never widen what it accepts without Dan.
 Production Pro source differs from this repository's Lite package. Test the
 exact frozen candidate and its compiled assets using the release validator.
 Do not waive required behavior tests, remove the mounted startup guard, revive
