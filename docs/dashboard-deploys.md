@@ -32,14 +32,29 @@ the whole run, so manual Mixpost operations and other deploys wait.
 Evidence stays in the checkpoint: `plan.json`, `validated/`, `rehearsal/`,
 `drained/`, `evidence/`, `result.json` and `accepted-report.json`.
 
+## New image-baked files
+
+Dan widened the scope on December 5, 2026: one click may also **add** a file
+baked into the image (`"delivery": "frozen-image"`) when it is new to Pro, such
+as an X Social controller or config file. It ships exactly like a changed
+image-baked file: a `COPY` into the candidate, a byte-for-byte check of every
+copied file in the built image, then the validator and register gate. A new
+bind mount, a new patch or a file that would replace existing Pro source still
+uses the playbook, because each of those needs the overlap review.
+
 ## What it refuses
 
 A refused deploy changes nothing and tells you which playbook path applies.
 
 - A change to an infrastructure file: the startup guard (`peachy-start.sh`),
   `uploads.ini` or the upload network experiment files.
-- A change to how overrides are delivered: added, removed or re-delivered
-  register entries, or a different bind mount set.
+- A change to how overrides are delivered: removed or re-delivered register
+  entries, a new bind mount, or a different bind mount set.
+- A newly registered image-baked file that is not a new file in this change,
+  that reuses a registered container path, or whose path already exists in the
+  running image. The deployment manifest must list exactly the same new files,
+  and the image recipe (`ops/production-patches/local-uploads/Dockerfile`) may
+  change only by their `COPY` lines.
 - A new patch, patch tooling, or a changed patch that is not already in the
   running image.
 - A removed image-baked file, or an unregistered file under

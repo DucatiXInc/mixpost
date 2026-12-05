@@ -109,9 +109,10 @@ Never use a pre-repair database dump for this update's rollback.
 
 Same-version releases from `main` use the dashboard's **Deploy now**, which
 runs [`ops/deploy/frozen_deploy.py`](dashboard-deploys.md). It covers changed
-image-baked files, mounted overrides and the X Social frontend. It refuses
+image-baked files, mounted overrides and the X Social frontend, and it can add
+an image-baked file that is new to Pro (Dan, December 5, 2026). It refuses
 Pro version changes, startup guard or infrastructure changes, new or unapplied
-patches and changes to the mount set; those use this playbook. Dan approved on
+patches, new bind mounts and changes to the mount set; those use this playbook. Dan approved on
 December 5, 2026 that a same-version dashboard deploy runs the isolated
 restored-database rehearsal (Section 3) only when the release changes a
 migration. It supports additive migrations only. Every other gate in this

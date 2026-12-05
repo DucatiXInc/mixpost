@@ -48,6 +48,7 @@ STAGE_AUTH = 'ops/scripts/stage-pro-xsocial-auth.py'
 REGISTER = 'docs/customizations/modifications.json'
 MANIFEST = 'ops/production-overrides/deployment-manifest.json'
 OVERLAY_PREFIX = 'ops/production-overrides/pro-team/'
+IMAGE_RECIPE = 'ops/production-patches/local-uploads/Dockerfile'
 
 APP_DIR = Path(os.environ.get('MIXPOST_APP_DIR', '/root/mixpost'))
 APP = 'mixpost-mixpost-1'
@@ -105,18 +106,53 @@ def register_structure(register):
             'infrastructureFiles': sorted(register['infrastructureFiles'])}
 
 
+def added_image_overrides(old_register, new_register):
+    """The frozen-image overrides the target adds, as {source: container}.
+
+    One click may add a new image-baked file: it is shipped exactly like a
+    changed one (a COPY into the candidate, then the validator). It returns
+    None for every other structural change: a removed or re-delivered entry,
+    a new bind mount, a container path already registered, or any change to
+    the patch or infrastructure lists. Dan widened the scope this way on
+    December 5, 2026.
+    """
+    old, new = register_structure(old_register), register_structure(new_register)
+    if old['imagePatchFiles'] != new['imagePatchFiles'] or old['infrastructureFiles'] != new['infrastructureFiles']:
+        return None
+    before, after = set(old['overrides']), set(new['overrides'])
+    if not before <= after:
+        return None
+    taken = {container for _, container, _, _ in before}
+    added = {}
+    for source, container, delivery, _ in sorted(after - before):
+        if delivery != 'frozen-image' or container in taken or source in added or container in added.values():
+            return None
+        added[source] = container
+    return added
+
+
+def manifest_pairs(manifest, bind):
+    """(source, container) pairs of the deployment manifest's bind mounts or image-baked files."""
+    return {(o['source'], o['container']) for o in manifest['overrides']
+            if (o.get('delivery') != 'frozen-image') == bind}
+
+
 def classify(changes, old_register, new_register, old_manifest, new_manifest):
     """Turn `git diff --name-status` rows into a build plan, or refuse.
 
     `changes` is a list of (status, path) pairs between the running release
     commit and the target. Pure and offline: see ops/deploy/tests.
     """
-    if register_structure(old_register) != register_structure(new_register):
-        raise Refused('register-structure', 'The customization register adds, removes or re-delivers an override, '
-                      'patch or infrastructure file; use docs/mixpost-update-playbook.md.')
-    old_mounts = sorted((o['source'], o['container']) for o in old_manifest['overrides'])
-    if old_mounts != sorted((o['source'], o['container']) for o in new_manifest['overrides']):
+    added = added_image_overrides(old_register, new_register)
+    if added is None:
+        raise Refused('register-structure', 'The customization register removes or re-delivers an override, adds a '
+                      'mounted one, or changes a patch or infrastructure file; use docs/mixpost-update-playbook.md.')
+    if manifest_pairs(old_manifest, bind=True) != manifest_pairs(new_manifest, bind=True):
         raise Refused('mount-set', 'The bind mount set changes; use docs/mixpost-update-playbook.md.')
+    old_image, new_image = manifest_pairs(old_manifest, bind=False), manifest_pairs(new_manifest, bind=False)
+    if not old_image <= new_image or new_image - old_image != set(added.items()):
+        raise Refused('manifest-mismatch', 'The deployment manifest\'s image-baked files do not match the '
+                      'customization register; use docs/mixpost-update-playbook.md.')
     baked, bound = register_index(new_register)
     infrastructure = set(new_register['infrastructureFiles'])
     patches = set(new_register['imagePatchFiles']) - {STAGE_AUTH}
@@ -129,6 +165,11 @@ def classify(changes, old_register, new_register, old_manifest, new_manifest):
         kind = status[:1]
         if path in infrastructure:
             raise Refused('infrastructure', f'{path} is startup/infrastructure configuration; use the playbook.')
+        if path == IMAGE_RECIPE and kind == 'M' and added:
+            # The playbook's image recipe must COPY every image-baked file; plan() proves the
+            # change only adds those lines for the newly registered files.
+            plan['recipeCheck'] = True
+            continue
         if path in patches:
             if kind != 'M' or not path.endswith('.patch'):
                 raise Refused('image-patch', f'{path} changes how Pro source is patched; use the playbook.')
@@ -146,8 +187,13 @@ def classify(changes, old_register, new_register, old_manifest, new_manifest):
         if path in baked:
             if kind not in ('M', 'A'):
                 raise Refused('image-file-removed', f'{path} would leave a stale file in the image; use the playbook.')
+            if path in added and kind != 'A':
+                raise Refused('register-structure', f'{path} is newly registered but is not a new file; use the playbook.')
             container = baked[path]
-            plan['imageFiles'].append({'source': path, 'container': container})
+            item = {'source': path, 'container': container}
+            if path in added:
+                item['new'] = True
+            plan['imageFiles'].append(item)
             if '/database/migrations/' in container:
                 plan['migrations'].append(container)
             continue
@@ -162,10 +208,24 @@ def classify(changes, old_register, new_register, old_manifest, new_manifest):
                 and path != MANIFEST:
             raise Refused('unregistered-override', f'{path} is under production overrides but not registered.')
         plan['ignored'].append(path)
+    missing = sorted(set(added) - {item['source'] for item in plan['imageFiles']})
+    if missing:
+        raise Refused('register-structure', f'{missing[0]} is newly registered but not added by this change; use the playbook.')
     plan['imageFiles'].sort(key=lambda item: item['container'])
     plan['migrations'].sort()
     plan['noop'] = not (plan['frontend'] or plan['imageFiles'] or plan['bindChanges'])
     return plan
+
+
+def recipe_only_adds(base_text, target_text, added, manifest):
+    """True when the image recipe changed only by COPY lines for the newly registered files."""
+    hosts = {o['source']: o.get('host') for o in manifest['overrides']}
+    expected = {f'COPY {hosts[source]} {container}' for source, container in added.items() if hosts.get(source)}
+    if len(expected) != len(added):
+        return False
+    target_lines = target_text.splitlines()
+    kept = [line for line in target_lines if line.strip() not in expected]
+    return kept == base_text.splitlines() and len(target_lines) - len(kept) == len(expected)
 
 
 def patch_targets(patch_text):
@@ -303,6 +363,12 @@ class Deploy:
         changes = [(rows[i], rows[i + 1]) for i in range(0, len(rows) - 1, 2) if rows[i]]
         load = lambda commit, path: json.loads(self.git('show', f'{commit}:{path}'))
         plan = classify(changes, load(base, REGISTER), load(target, REGISTER), load(base, MANIFEST), load(target, MANIFEST))
+        if plan.pop('recipeCheck', False):
+            added = {item['source']: item['container'] for item in plan['imageFiles'] if item.get('new')}
+            text = lambda commit: self.git('show', f'{commit}:{IMAGE_RECIPE}').decode()
+            if not recipe_only_adds(text(base), text(target), added, load(target, MANIFEST)):
+                raise Refused('image-patch', f'{IMAGE_RECIPE} changes beyond COPY lines for newly registered files; '
+                              'use the playbook.')
         plan.update(base=base, target=target, version=record['version'], runningImage=record['image'],
                     runningImageId=record['imageId'], plannedAt=now())
         for item in plan['imageFiles']:
@@ -335,6 +401,24 @@ class Deploy:
                 if not applied:
                     raise Refused('image-patch', f'{patch} is not already applied to the running image; use the playbook.')
                 self.stage(f'{patch} is already applied to the running image')
+        finally:
+            subprocess.run(['docker', 'rm', container], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    # -- stage 2b: a newly registered image file must not replace anything in the running image
+    def check_new_files(self, plan, image_id):
+        new = [item for item in plan['imageFiles'] if item.get('new')]
+        if not new:
+            return
+        container = output(['docker', 'create', '--network', 'none', '--entrypoint', 'true', image_id]).decode().strip()
+        try:
+            with tempfile.TemporaryDirectory(prefix='mixpost-new-file-') as scratch:
+                for item in new:
+                    present = subprocess.run(['docker', 'cp', f"{container}:{item['container']}", str(Path(scratch) / 'probe')],
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+                    if present:
+                        raise Refused('image-file-exists', f"{item['source']} is newly registered but "
+                                      f"{item['container']} already exists in the running image; use the playbook.")
+                    self.stage(f"{item['container']} is new to the image")
         finally:
             subprocess.run(['docker', 'rm', container], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -391,7 +475,24 @@ class Deploy:
         labels = json.loads(output(['docker', 'image', 'inspect', tag, '--format', '{{json .Config.Labels}}']))
         if labels.get('com.ducatix.mixpost.overrides') != plan['target']:
             raise RuntimeError('Candidate image is missing its source label')
+        self.verify_image_files(plan, image_id)
         return tag, image_id
+
+    def verify_image_files(self, plan, image_id):
+        """Every planned image file is in the candidate byte for byte."""
+        if not plan['imageFiles']:
+            return
+        container = output(['docker', 'create', '--network', 'none', '--entrypoint', 'true', image_id]).decode().strip()
+        try:
+            with tempfile.TemporaryDirectory(prefix='mixpost-image-file-') as scratch:
+                for index, item in enumerate(plan['imageFiles']):
+                    copy = Path(scratch) / str(index)
+                    subprocess.run(['docker', 'cp', f"{container}:{item['container']}", str(copy)],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+                    if copy.read_bytes() != (SOURCE / item['source']).read_bytes():
+                        raise RuntimeError(f"Candidate image file differs from the source: {item['container']}")
+        finally:
+            subprocess.run(['docker', 'rm', container], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     # -- stage 4: validate
     def validate(self, plan, tag):
@@ -997,6 +1098,7 @@ class Deploy:
             if reasons:
                 raise DeployFailed('busy', 'Publishing or upload activity: ' + '; '.join(reasons))
             self.check_patches(plan, record['imageId'])
+            self.check_new_files(plan, record['imageId'])
             tag = image_id = None
             for attempt in range(1, 4):
                 self.progress('build', 15 + attempt * 5)
