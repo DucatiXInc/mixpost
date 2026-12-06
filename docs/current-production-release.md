@@ -1,5 +1,32 @@
 # Current production release
 
+## December 6 daily X Inbox sync display
+
+Mixpost Pro Team 7.8.0 reopened at **11:48 a.m. PST on December 6, 2026**.
+The Engagement Inbox now shows the next scheduled X sync. The host timer
+runs once daily at **3:20 a.m. Pacific**.
+
+| Item | Verified value |
+| --- | --- |
+| Frozen image | `peachy/mixpost-pro:7.8.0-61a217e-inbox-next-check` |
+| Immutable image ID | `sha256:25c73300f26a32383915812cfd6ec0b0e26cde10891be41e95d73b7efd5f60f3` |
+| Runtime source | `61a217e473734fcef48197bac86a03471ecd49ca` |
+| Source PR | [PR #55](https://github.com/DucatiXInc/mixpost/pull/55) |
+| Hosted CI | [Release guard](https://github.com/DucatiXInc/mixpost/actions/runs/47691747275), [asset build](https://github.com/DucatiXInc/mixpost/actions/runs/47691747320), and [test matrix](https://github.com/DucatiXInc/mixpost/actions/runs/47691747443) passed. |
+| Rollback image | `peachy/mixpost-pro:7.8.0-c89ac29-202612061821` |
+| Checkpoint | `/root/mixpost/backups/inbox-next-check-20261206T193015Z-61a217e/` |
+
+The exact image passed 230 frozen release checks and matched all 73 registered
+overrides and the startup wrapper. The rehearsal preserved all 96 table
+definitions and existing business rows. The app-only cutover preserved both
+Compose layers, 53 mounts, and the existing MySQL and Redis containers.
+The final production checker verified 341 served assets, both storage probes,
+and a full restore of the rollback checkpoint. The checkpoint wrapper recorded
+`state: accepted` at **11:54 a.m. PST**.
+
+In authenticated Chrome, the Channels popover showed **Every 1d** and
+**next Mon, 3:20 AM PST** for X. The production timer reported the same next run.
+
 ## December 5 X Social root URLs
 
 Mixpost Pro Team 7.8.0 reopened at **6:06 p.m. PST on December 5, 2026**.
