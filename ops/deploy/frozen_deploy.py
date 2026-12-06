@@ -728,9 +728,9 @@ class Deploy:
             self.logged(self.compose + list(extra) + ['up', '--no-start', '--no-deps', '--pull', 'never', '--force-recreate', 'mixpost'],
                         'create-inert' if extra else 'create-normal')
             self.logged(['docker', 'cp', '-a', str(down), APP + ':' + ROOT + '/storage/framework/down'], 'restore-maintenance')
-            for name, relative in (('sessions', 'storage/framework/sessions'), ('chunked', 'storage/mixpost-media/temp/chunked')):
+            for name, relative in (('sessions', 'storage/framework'), ('mixpost-media', 'storage')):
                 if (legacy / name).exists():
-                    self.logged(['docker', 'cp', '-a', str(legacy / name) + '/.', APP + ':' + ROOT + '/' + relative], 'restore-' + name)
+                    self.logged(['docker', 'cp', '-a', str(legacy / name), APP + ':' + ROOT + '/' + relative + '/'], 'restore-' + name)
             self.logged(['docker', 'start', APP], 'start-container')
 
         def wait_for_processes():
@@ -793,9 +793,20 @@ class Deploy:
                 rehearsal_before = read_json(self.checkpoint / 'rehearsal/before-schema.json')
                 if before['schema'] != rehearsal_before:
                     raise DeployFailed('schema-drift', 'Production schema changed since the migration rehearsal')
-            for name, relative in (('sessions', 'storage/framework/sessions'), ('chunked', 'storage/mixpost-media/temp/chunked')):
-                if subprocess.run(['docker', 'exec', APP, 'test', '-d', ROOT + '/' + relative]).returncode == 0:
-                    self.logged(['docker', 'cp', '-a', APP + ':' + ROOT + '/' + relative, str(legacy / name)], 'save-' + name)
+            sessions = ROOT + '/storage/framework/sessions'
+            if subprocess.run(['docker', 'exec', APP, 'test', '-d', sessions]).returncode == 0:
+                self.logged(['docker', 'cp', '-a', APP + ':' + sessions, str(legacy / 'sessions')], 'save-sessions')
+            media = ROOT + '/storage/mixpost-media'
+            chunked = media + '/temp/chunked'
+            if subprocess.run(['docker', 'exec', APP, 'test', '-d', chunked]).returncode == 0:
+                # A fresh container may lack both parent directories until startup.
+                for snapshot, location in ((legacy / 'mixpost-media', media),
+                                           (legacy / 'mixpost-media/temp', media + '/temp')):
+                    user, group, mode = output(['docker', 'exec', APP, 'stat', '-c', '%u %g %a', location]).decode().split()
+                    snapshot.mkdir()
+                    os.chown(snapshot, int(user), int(group))
+                    snapshot.chmod(int(mode, 8))
+                self.logged(['docker', 'cp', '-a', APP + ':' + chunked, str(legacy / 'mixpost-media/temp/chunked')], 'save-chunked')
             self.logged(['docker', 'cp', '-a', APP + ':' + ROOT + '/storage/framework/down', str(down)], 'save-maintenance')
             down.chmod(0o644)
             os.chown(down, 33, 33)
