@@ -1,0 +1,10 @@
+[Unit]
+Description=Queue Mixpost engagement imports for active X accounts
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+StandardInput=file:/root/mixpost/x-reply-sync.php
+ExecStart=/usr/bin/docker exec -i -w /var/www/html mixpost-mixpost-1 php
+TimeoutStartSec=45s

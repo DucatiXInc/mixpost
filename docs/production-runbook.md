@@ -75,6 +75,8 @@ The current schedule includes:
 - The low-cost Instagram/Facebook/YouTube analytics callback every 30 minutes.
 - Age-tiered X post analytics; review the mounted schedule for current bounds
   and the provider's API usage controls before altering cost-sensitive cadence.
+- [X reply and mention sync](../ops/x-reply-sync/README.md) at 3:20 a.m. Pacific
+  for active, authorized X accounts via the Mixpost host timer.
 - [Instagram Story media capture](instagram-story-media.md) hourly at minute zero,
   in the background with overlap protection.
 - [TTB comment reconciliation](../ops/comment-sync/README.md) every five minutes,
