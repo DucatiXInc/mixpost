@@ -6,7 +6,10 @@ use Inovector\Mixpost\Util;
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ Mixpost::getLocaleDirection() }}" class="scroll-smooth overflow-x-hidden">
 <head>
     <title data-inertia>{{ config('app.name') }}</title>
+    {{-- The X Social landing (/ redirects to /login) is indexable; every other page stays out of search. --}}
+    @unless(request()->is('/', 'login') && request()->query() === [])
     <meta name="robots" content="noindex, nofollow">
+    @endunless
     <meta name="default_locale" content="{{ Util::config('default_locale') }}">
     @include('mixpost::partial.head')
     @foreach(Mixpost::getStyles() as $styleUrl)
