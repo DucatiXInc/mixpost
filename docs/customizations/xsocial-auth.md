@@ -45,8 +45,11 @@ page is `Login`; forgot and reset password keep the plain frame. The landing's
 styles are `landing.css`, scoped under `.lp`; its Request access buttons go to
 the www.ducatix.com/backlot form with xSocial ticked. X Social's product colour
 is hot pink (`--xs-pink`, on the X, the tagline and the primary button); cyan
-stays the shared colour for links and focus. The Backlot app wordmarks and the
-Ducati X logo in `brand/` are the Backlot brand-kit SVGs.
+stays the shared colour for links and focus. The Backlot app wordmarks
+(`x*-wordmark.svg`, beside the other assets) are the Backlot brand-kit SVGs.
+Keep overlay files in `xsocial/` itself: the frozen build copies each one with
+`COPY --chmod=0644`, which gives any new folder that mode too, so files in a
+subfolder are unreadable in the image and final acceptance fails (Dec 5).
 
 The original wordmark comes from the Annex X Social brand kit. The embedded Anton
 and Barlow font subsets come from the supplied design export, with their SIL

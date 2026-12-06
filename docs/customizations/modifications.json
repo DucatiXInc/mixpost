@@ -636,12 +636,11 @@
     "resources/js/Pages/Auth/xsocial/apple.svg",
     "resources/js/Pages/Auth/xsocial/Landing.vue",
     "resources/js/Pages/Auth/xsocial/landing.css",
-    "resources/js/Pages/Auth/xsocial/brand/xbooking-wordmark.svg",
-    "resources/js/Pages/Auth/xsocial/brand/xassembler-wordmark.svg",
-    "resources/js/Pages/Auth/xsocial/brand/xsocial-wordmark.svg",
-    "resources/js/Pages/Auth/xsocial/brand/xtap-wordmark.svg",
-    "resources/js/Pages/Auth/xsocial/brand/xmonitor-wordmark.svg",
-    "resources/js/Pages/Auth/xsocial/brand/ducati-x.svg"
+    "resources/js/Pages/Auth/xsocial/xbooking-wordmark.svg",
+    "resources/js/Pages/Auth/xsocial/xassembler-wordmark.svg",
+    "resources/js/Pages/Auth/xsocial/xsocial-wordmark.svg",
+    "resources/js/Pages/Auth/xsocial/xtap-wordmark.svg",
+    "resources/js/Pages/Auth/xsocial/xmonitor-wordmark.svg"
   ],
   "imagePatchFiles": [
     "ops/scripts/stage-pro-xsocial-auth.py",
