@@ -45,7 +45,10 @@ kit's logo for dark grounds.
 The sign-in page is also X Social's signed-out home page (the "Social-Home"
 board on the Backlot design canvas, Dec 5, 2026): `Layout.vue` adds the intro
 under the tagline and renders `Landing.vue` below the frame when the Inertia
-page is `Login`; forgot and reset password keep the plain frame. The landing's
+page is `Login`; forgot and reset password keep the plain frame. On the home
+page the frame carries `xs-auth--home` (Dec 6, 2026): from 761px it sits in the
+landing's page column and stops short of the window's foot, so the first
+section's heading shows under the sign-in (see `auth.css`). The landing's
 styles are `landing.css`, scoped under `.lp`; its Request access buttons go to
 the www.ducatix.com/backlot form with xSocial ticked. X Social's product colour
 is hot pink (`--xs-pink`, on the X, the tagline and the primary button); cyan

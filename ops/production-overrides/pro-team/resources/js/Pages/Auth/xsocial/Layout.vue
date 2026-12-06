@@ -14,7 +14,7 @@ const isHome = computed(() => /(^|\/)Login$/.test(page.component || ''))
 
 <template>
   <main class="xs-auth-page">
-    <div class="xs-auth">
+    <div class="xs-auth" :class="{ 'xs-auth--home': isHome }">
       <!-- The Backlot apps' shared sign-in frame (X Social, Monitor, the xTap hero): lockup, tagline,
            then the Ducati X endorsement, centred in the brand column. -->
       <section class="xs-brand" aria-label="About X Social">
