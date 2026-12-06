@@ -889,7 +889,7 @@ class Deploy:
             state['paused'] = False
             self.stage('traffic and existing Horizon work resumed')
             self.progress('smoke', 90)
-            smoke_failure = self.smoke(environment(current).get('APP_URL', ''))
+            smoke_failure = self.smoke(environment(current))
             if smoke_failure:
                 if expected_schema is None:
                     self.artisan('down', '--retry=30')
@@ -928,12 +928,13 @@ class Deploy:
             raise DeployFailed('cutover-failed', str(error), rolled_back=rolled_back, maintenance=state['paused']) from error
 
     # -- quick post-reopen check, also used by acceptance
-    def smoke(self, origin):
+    def smoke(self, env):
         try:
+            origin = env.get('APP_URL', '')
             health = http_get(origin, '/api/health')
             if health[0] != 200 or not json.loads(health[2]).get('ok'):
                 return 'health endpoint'
-            status, _, body = http_get(origin, '/mixpost/login')
+            status, _, body = http_get(origin, browser_path(env, 'login'))
             if status != 200 or b'X Social' not in body:
                 return 'sign-in page'
         except Exception as error:  # network/parse failures are smoke failures
@@ -1057,9 +1058,10 @@ class Deploy:
                     'cron, Reverb, nginx and PHP-FPM')
             require((self.evidence / 'media-permissions.private.log').read_text().count('PASS media temporary create/write/read/cleanup') == 1,
                     'application user media permissions')
-            origin = environment(current)['APP_URL']
-            require(self.smoke(origin) is None, origin + ' health and X Social sign-in')
-            status, _, body = http_get(origin, '/mixpost/forgot-password')
+            env = environment(current)
+            origin = env['APP_URL']
+            require(self.smoke(env) is None, origin + ' health and X Social sign-in')
+            status, _, body = http_get(origin, browser_path(env, 'forgot-password'))
             require(status == 200 and b'ForgotPassword' in body, origin + ' password recovery route')
             prefix = ASSETS + '/'
             assets = {p[len(prefix):]: h for p, h in proof['files'].items() if p.startswith(prefix)}
@@ -1184,6 +1186,11 @@ class Deploy:
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
+
+
+def browser_path(env, path):
+    prefix = env.get('MIXPOST_CORE_PATH', '').strip('/')
+    return '/' + (prefix + '/' if prefix else '') + path
 
 
 def http_get(origin, path):

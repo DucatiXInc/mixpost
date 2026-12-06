@@ -24,6 +24,11 @@ def first(items, **match):
 
 
 class PlannerTest(unittest.TestCase):
+    def test_browser_checks_follow_the_configured_core_path(self):
+        self.assertEqual(fd.browser_path({'MIXPOST_CORE_PATH': 'mixpost'}, 'login'), '/mixpost/login')
+        self.assertEqual(fd.browser_path({'MIXPOST_CORE_PATH': ''}, 'login'), '/login')
+        self.assertEqual(fd.browser_path({}, 'forgot-password'), '/forgot-password')
+
     def test_docs_and_tests_only_are_a_noop(self):
         result = plan([('M', 'docs/customizations/xsocial-auth.md'), ('M', 'ops/production-overrides/tests/MediaTemporaryPermissionsTest.php'),
                        ('M', 'src/Mixpost.php'), ('A', 'ops/deploy/frozen_deploy.py')])
