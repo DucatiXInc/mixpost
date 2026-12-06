@@ -38,7 +38,17 @@ wordmark and tagline and closes with the Ducati X endorsement; the recovery back
 link carries no mark. The Ducati X logo (`ducati-x.svg`) is the xTap identity
 kit's logo for dark grounds.
 
-The wordmark comes from the Annex X Social brand kit. The embedded Anton
+The sign-in page is also X Social's signed-out home page (the "Social-Home"
+board on the Backlot design canvas, Dec 5, 2026): `Layout.vue` adds the intro
+under the tagline and renders `Landing.vue` below the frame when the Inertia
+page is `Login`; forgot and reset password keep the plain frame. The landing's
+styles are `landing.css`, scoped under `.lp`; its Request access buttons go to
+the www.ducatix.com/backlot form with xSocial ticked. X Social's product colour
+is hot pink (`--xs-pink`, on the X, the tagline and the primary button); cyan
+stays the shared colour for links and focus. The Backlot app wordmarks and the
+Ducati X logo in `brand/` are the Backlot brand-kit SVGs.
+
+The original wordmark comes from the Annex X Social brand kit. The embedded Anton
 and Barlow font subsets come from the supplied design export, with their SIL
 Open Font Licenses alongside the assets.
 
