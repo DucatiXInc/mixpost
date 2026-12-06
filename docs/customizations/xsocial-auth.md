@@ -58,7 +58,8 @@ Apple "Hide My Email" relay address is refused unless that identity was linked
 before. Like the Google callback it logs in with remember-me and does not ask
 for a second factor.
 
-Routes, under the Mixpost core path:
+The redirect and completion routes use the Mixpost core path. The return route
+uses the callback prefix.
 
 - `GET auth/apple/redirect` (web, guest): single-use state + nonce in the cache,
   bound to the browser's session; redirects to Apple with `response_mode=form_post`.
@@ -90,6 +91,31 @@ complete run in the web session, the shared start URL appears only when
 configured, all three routes survive `route:cache`). After cutover, sign in
 with a real Apple ID on `social.ducatix.com` for an existing user, and confirm
 an unknown Apple ID is refused with the invite message.
+
+## Root dashboard URLs
+
+The root dashboard candidate applies `xsocial-root-paths-7.8.0.patch` to the
+exact Pro source before freezing the image. Its settings are
+`MIXPOST_CORE_PATH=""`, `MIXPOST_CALLBACK_PATH=mixpost`, and
+`MIXPOST_INTEGRATION_PATH=mixpost`. The Google and Apple return routes use
+the callback prefix. API, MCP, OAuth token endpoints, OAuth discovery and the
+OAuth issuer use the integration prefix. Existing provider registrations,
+tokens and service URLs can continue to use their registered paths. The
+authorization page and dashboard use the browser paths. Static assets retain
+`/vendor/mixpost/`.
+
+On the canonical host, old GET and HEAD browser links with a valid destination
+redirect to the matching route, including the original query string. The
+callback routes and existing machine endpoints have their own handlers.
+
+Run `tests/XSocialRootPathsTest.php` inside the exact candidate after building
+the route cache. Rehearse against restored MySQL with isolated providers and
+verify fresh Google and Apple sign-in, a workspace bookmark, password reset,
+social and webhook routing, API authorization, MCP discovery and the existing
+health route. This deployment changes the effective Compose environment and
+uses the reviewed playbook configuration change procedure. Keep both Compose
+files, the existing release guard, and the baseline image and route mount for
+rollback. Restore them together without replacing live database writes.
 
 ## Bluesky during the hostname transition
 

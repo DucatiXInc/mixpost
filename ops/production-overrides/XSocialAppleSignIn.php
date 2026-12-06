@@ -65,7 +65,7 @@ class XSocialAppleSignIn
             ->get(Util::corePathFor('auth/apple/redirect'), [self::class, 'redirect'])
             ->name('peachy.apple.redirect');
         // No middleware on purpose: see the class comment.
-        Route::post(Util::corePathFor('auth/apple/callback'), [self::class, 'callback'])
+        Route::post(self::callbackPath(), [self::class, 'callback'])
             ->name('peachy.apple.callback');
         Route::middleware(['web', Bootstrap::class])
             ->get(Util::corePathFor('auth/apple/complete'), [self::class, 'complete'])
@@ -74,10 +74,14 @@ class XSocialAppleSignIn
 
     public static function settings(): array
     {
-        // The return URL registered with Apple is derived from the same core path as the route.
         return (array) config('peachy-xsocial-apple', []) + [
-            'redirect_uri' => rtrim((string) config('app.url'), '/').'/'.Util::corePathFor('auth/apple/callback'),
+            'redirect_uri' => rtrim((string) config('app.url'), '/').'/'.self::callbackPath(),
         ];
+    }
+
+    private static function callbackPath(): string
+    {
+        return ltrim(Util::callbackPath().'/auth/apple/callback', '/');
     }
 
     public static function configured(?array $settings = null): bool

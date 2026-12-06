@@ -158,7 +158,7 @@
       "container": "/var/www/html/routes/web.php",
       "status": "required",
       "documentation": "docs/customizations/xsocial-auth.md",
-      "acceptance": "X Social root and direct login reach the same auth page. Branded login, Google callback, password login and reset pass on the isolated Pro candidate.",
+      "acceptance": "X Social root and direct login reach the same auth page. In root mode, old browser links reach their canonical destinations and provider routes retain their own handlers. Branded login, Google callback, password login and reset pass on the isolated Pro candidate.",
       "retirement": "An upstream replacement must pass the same entry route and auth flow checks on the exact candidate."
     },
     {
@@ -655,7 +655,8 @@
     "ops/comment-sync/src/TtbInstagramCommentSync.php",
     "ops/production-patches/bluesky-client-transition-7.8.0.patch",
     "ops/production-patches/bluesky-rejected-authorization-7.8.0.patch",
-    "ops/production-patches/bluesky-grant-client-7.8.0.patch"
+    "ops/production-patches/bluesky-grant-client-7.8.0.patch",
+    "ops/production-patches/xsocial-root-paths-7.8.0.patch"
   ],
   "infrastructureFiles": [
     "ops/production-overrides/peachy-start.sh",

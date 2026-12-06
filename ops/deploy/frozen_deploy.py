@@ -728,9 +728,9 @@ class Deploy:
             self.logged(self.compose + list(extra) + ['up', '--no-start', '--no-deps', '--pull', 'never', '--force-recreate', 'mixpost'],
                         'create-inert' if extra else 'create-normal')
             self.logged(['docker', 'cp', '-a', str(down), APP + ':' + ROOT + '/storage/framework/down'], 'restore-maintenance')
-            for name, relative in (('sessions', 'storage/framework/sessions'), ('chunked', 'storage/mixpost-media/temp/chunked')):
+            for name, relative in (('sessions', 'storage/framework'), ('mixpost-media', 'storage')):
                 if (legacy / name).exists():
-                    self.logged(['docker', 'cp', '-a', str(legacy / name) + '/.', APP + ':' + ROOT + '/' + relative], 'restore-' + name)
+                    self.logged(['docker', 'cp', '-a', str(legacy / name), APP + ':' + ROOT + '/' + relative + '/'], 'restore-' + name)
             self.logged(['docker', 'start', APP], 'start-container')
 
         def wait_for_processes():
@@ -793,9 +793,20 @@ class Deploy:
                 rehearsal_before = read_json(self.checkpoint / 'rehearsal/before-schema.json')
                 if before['schema'] != rehearsal_before:
                     raise DeployFailed('schema-drift', 'Production schema changed since the migration rehearsal')
-            for name, relative in (('sessions', 'storage/framework/sessions'), ('chunked', 'storage/mixpost-media/temp/chunked')):
-                if subprocess.run(['docker', 'exec', APP, 'test', '-d', ROOT + '/' + relative]).returncode == 0:
-                    self.logged(['docker', 'cp', '-a', APP + ':' + ROOT + '/' + relative, str(legacy / name)], 'save-' + name)
+            sessions = ROOT + '/storage/framework/sessions'
+            if subprocess.run(['docker', 'exec', APP, 'test', '-d', sessions]).returncode == 0:
+                self.logged(['docker', 'cp', '-a', APP + ':' + sessions, str(legacy / 'sessions')], 'save-sessions')
+            media = ROOT + '/storage/mixpost-media'
+            chunked = media + '/temp/chunked'
+            if subprocess.run(['docker', 'exec', APP, 'test', '-d', chunked]).returncode == 0:
+                # A fresh container may lack both parent directories until startup.
+                for snapshot, location in ((legacy / 'mixpost-media', media),
+                                           (legacy / 'mixpost-media/temp', media + '/temp')):
+                    user, group, mode = output(['docker', 'exec', APP, 'stat', '-c', '%u %g %a', location]).decode().split()
+                    snapshot.mkdir()
+                    os.chown(snapshot, int(user), int(group))
+                    snapshot.chmod(int(mode, 8))
+                self.logged(['docker', 'cp', '-a', APP + ':' + chunked, str(legacy / 'mixpost-media/temp/chunked')], 'save-chunked')
             self.logged(['docker', 'cp', '-a', APP + ':' + ROOT + '/storage/framework/down', str(down)], 'save-maintenance')
             down.chmod(0o644)
             os.chown(down, 33, 33)
@@ -889,7 +900,7 @@ class Deploy:
             state['paused'] = False
             self.stage('traffic and existing Horizon work resumed')
             self.progress('smoke', 90)
-            smoke_failure = self.smoke(environment(current).get('APP_URL', ''))
+            smoke_failure = self.smoke(environment(current))
             if smoke_failure:
                 if expected_schema is None:
                     self.artisan('down', '--retry=30')
@@ -928,12 +939,13 @@ class Deploy:
             raise DeployFailed('cutover-failed', str(error), rolled_back=rolled_back, maintenance=state['paused']) from error
 
     # -- quick post-reopen check, also used by acceptance
-    def smoke(self, origin):
+    def smoke(self, env):
         try:
+            origin = env.get('APP_URL', '')
             health = http_get(origin, '/api/health')
             if health[0] != 200 or not json.loads(health[2]).get('ok'):
                 return 'health endpoint'
-            status, _, body = http_get(origin, '/mixpost/login')
+            status, _, body = http_get(origin, browser_path(env, 'login'))
             if status != 200 or b'X Social' not in body:
                 return 'sign-in page'
         except Exception as error:  # network/parse failures are smoke failures
@@ -1057,9 +1069,10 @@ class Deploy:
                     'cron, Reverb, nginx and PHP-FPM')
             require((self.evidence / 'media-permissions.private.log').read_text().count('PASS media temporary create/write/read/cleanup') == 1,
                     'application user media permissions')
-            origin = environment(current)['APP_URL']
-            require(self.smoke(origin) is None, origin + ' health and X Social sign-in')
-            status, _, body = http_get(origin, '/mixpost/forgot-password')
+            env = environment(current)
+            origin = env['APP_URL']
+            require(self.smoke(env) is None, origin + ' health and X Social sign-in')
+            status, _, body = http_get(origin, browser_path(env, 'forgot-password'))
             require(status == 200 and b'ForgotPassword' in body, origin + ' password recovery route')
             prefix = ASSETS + '/'
             assets = {p[len(prefix):]: h for p, h in proof['files'].items() if p.startswith(prefix)}
@@ -1184,6 +1197,11 @@ class Deploy:
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
+
+
+def browser_path(env, path):
+    prefix = env.get('MIXPOST_CORE_PATH', '').strip('/')
+    return '/' + (prefix + '/' if prefix else '') + path
 
 
 def http_get(origin, path):

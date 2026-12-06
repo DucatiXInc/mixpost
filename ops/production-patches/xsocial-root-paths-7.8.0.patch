@@ -1,0 +1,183 @@
+diff --git a/config/mixpost.php b/config/mixpost.php
+index 3c57d8a..94a35fd 100644
+--- a/config/mixpost.php
++++ b/config/mixpost.php
+@@ -28,6 +28,9 @@ return [
+      */
+     'callback_path' => env('MIXPOST_CALLBACK_PATH'),
+
++    // Keep API and MCP clients on their existing URLs when moving the dashboard.
++    'integration_path' => env('MIXPOST_INTEGRATION_PATH'),
++
+     /*
+      * This option will force the callback url to use the native `mixpost` core path.
+      * If you want to use custom core path, for the dashboard, but you want to use the native `mixpost` core path for the callback url,
+diff --git a/routes/api/api.php b/routes/api/api.php
+index 75c8569..da40852 100644
+--- a/routes/api/api.php
++++ b/routes/api/api.php
+@@ -6,7 +6,7 @@ use Inovector\Mixpost\Http\Api\Controllers\WorkspacesController;
+ use Inovector\Mixpost\Util;
+
+ if (Features::isApiAccessTokenEnabled()) {
+-    Route::prefix(Util::corePathFor('api'))
++    Route::prefix(Util::integrationPathFor('api'))
+         ->middleware(Util::config('middlewares')['api'])
+         ->name('mixpost.api.')
+         ->group(function () {
+diff --git a/routes/mcp/mcp.php b/routes/mcp/mcp.php
+index 5bd6f25..56cb7fe 100644
+--- a/routes/mcp/mcp.php
++++ b/routes/mcp/mcp.php
+@@ -10,7 +10,7 @@ use Laravel\Mcp\Facades\Mcp;
+ use Laravel\Mcp\Server\Middleware\AddWwwAuthenticateHeader;
+
+ if (Features::isApiAccessTokenEnabled()) {
+-    $route = Mcp::web(Util::corePathFor('mcp'), MixpostServer::class)
++    $route = Mcp::web(Util::integrationPathFor('mcp'), MixpostServer::class)
+         ->middleware([
+             Bootstrap::class,
+             Authenticate::class.':mixpost_access_token',
+diff --git a/routes/oauth/oauth.php b/routes/oauth/oauth.php
+index cc6d886..5d6a6cf 100644
+--- a/routes/oauth/oauth.php
++++ b/routes/oauth/oauth.php
+@@ -19,7 +19,7 @@ if (Features::isOAuthEnabled()) {
+         ->name('mixpost.oauth.metadata.protectedResource');
+
+     // Called by the client's server, not a browser: no session and no CSRF token.
+-    Route::prefix(Util::corePathFor('oauth'))
++    Route::prefix(Util::integrationPathFor('oauth'))
+         ->name('mixpost.oauth.')
+         ->middleware([Bootstrap::class])
+         ->group(function () {
+diff --git a/routes/web/includes/auth.php b/routes/web/includes/auth.php
+index 5e58827..d37e93d 100644
+--- a/routes/web/includes/auth.php
++++ b/routes/web/includes/auth.php
+@@ -6,7 +6,6 @@ use Inovector\Mixpost\Http\Base\Controllers\Auth\AuthenticatedController;
+ use Inovector\Mixpost\Http\Base\Controllers\Auth\InstallationController;
+ use Inovector\Mixpost\Http\Base\Controllers\Auth\NewPasswordController;
+ use Inovector\Mixpost\Http\Base\Controllers\Auth\PasswordResetLinkController;
+-use Inovector\Mixpost\Http\Base\Controllers\Auth\Sso\CallbackController;
+ use Inovector\Mixpost\Http\Base\Controllers\Auth\Sso\RedirectController;
+ use Inovector\Mixpost\Http\Base\Controllers\Auth\TwoFactorAuthSessionController;
+ use Inovector\Mixpost\Http\Base\Middleware\RedirectIfAuthenticated;
+@@ -34,9 +33,6 @@ Route::middleware(RedirectIfAuthenticated::class)->group(function () {
+     Route::get('auth/sso/redirect', RedirectController::class)->name('sso.redirect');
+ });
+
+-// Outside the guest group: a signed-in user returns here after confirming their identity.
+-Route::get('auth/sso/callback', CallbackController::class)->name('sso.callback');
+-
+ Route::middleware(Mixpost::getWebDashboardMiddlewares())
+     ->post('logout', [AuthenticatedController::class, 'destroy'])
+     ->name('logout');
+diff --git a/routes/web/web.php b/routes/web/web.php
+index 32d883e..fa8217b 100644
+--- a/routes/web/web.php
++++ b/routes/web/web.php
+@@ -1,6 +1,7 @@
+ <?php
+
+ use Illuminate\Support\Facades\Route;
++use Inovector\Mixpost\Http\Base\Controllers\Auth\Sso\CallbackController;
+ use Inovector\Mixpost\Http\Base\Middleware\HandleInertiaRequests;
+ use Inovector\Mixpost\Mixpost;
+ use Inovector\Mixpost\Util;
+@@ -29,6 +30,12 @@ Route::prefix(Util::corePath())
+         });
+     });
+
++// Keep the registered SSO return URI when moving the browser routes.
++Route::prefix(Util::callbackPath())
++    ->middleware(array_merge(Mixpost::getWebAppMiddlewares(), Mixpost::getGlobalMiddlewares(), [HandleInertiaRequests::class]))
++    ->get('auth/sso/callback', CallbackController::class)
++    ->name('mixpost.sso.callback');
++
+ require __DIR__.'/includes/callback.php';
+
+ require __DIR__.'/includes/public.php';
+diff --git a/src/Http/Base/Controllers/Main/IntegrationsController.php b/src/Http/Base/Controllers/Main/IntegrationsController.php
+index de0be1f..298d22d 100644
+--- a/src/Http/Base/Controllers/Main/IntegrationsController.php
++++ b/src/Http/Base/Controllers/Main/IntegrationsController.php
+@@ -11,7 +11,7 @@ use Inovector\Mixpost\Enums\WorkspaceUserRole;
+ use Inovector\Mixpost\Facades\Access;
+ use Inovector\Mixpost\Mixpost;
+ use Inovector\Mixpost\Models\Webhook;
+-use Inovector\Mixpost\Util;
++use Inovector\Mixpost\OAuth\OAuthUrls;
+
+ class IntegrationsController extends Controller
+ {
+@@ -43,7 +43,7 @@ class IntegrationsController extends Controller
+             'integration' => $integration,
+             'mcp_url' => route('mixpost.mcp'),
+             'mcp_docs_url' => Util::config('external_urls.mcp_docs_url'),
+-            'base_url' => url(Util::corePath()),
++            'base_url' => OAuthUrls::issuer(),
+         ]);
+     }
+
+diff --git a/src/OAuth/OAuthUrls.php b/src/OAuth/OAuthUrls.php
+index a590f3d..79c83b4 100644
+--- a/src/OAuth/OAuthUrls.php
++++ b/src/OAuth/OAuthUrls.php
+@@ -8,17 +8,17 @@ class OAuthUrls
+ {
+     public static function issuer(): string
+     {
+-        return rtrim(url(Util::corePath()), '/');
++        return rtrim(url(Util::integrationPath()), '/');
+     }
+
+     public static function mcpResource(): string
+     {
+-        return url(Util::corePathFor('mcp'));
++        return url(Util::integrationPathFor('mcp'));
+     }
+
+     public static function apiResource(): string
+     {
+-        return url(Util::corePathFor('api'));
++        return url(Util::integrationPathFor('api'));
+     }
+
+     // RFC 7523 names the token endpoint; newer clients use the issuer. Either is taken, on both endpoints.
+@@ -34,12 +34,12 @@ class OAuthUrls
+
+     public static function authorizationServerMetadataPath(): string
+     {
+-        return trim('.well-known/oauth-authorization-server/'.Util::corePath(), '/');
++        return trim('.well-known/oauth-authorization-server/'.Util::integrationPath(), '/');
+     }
+
+     public static function protectedResourceMetadataPath(): string
+     {
+-        return '.well-known/oauth-protected-resource/'.Util::corePathFor('mcp');
++        return '.well-known/oauth-protected-resource/'.Util::integrationPathFor('mcp');
+     }
+
+     public static function protectedResourceMetadata(): string
+diff --git a/src/Util.php b/src/Util.php
+index 9051592..cf57830 100644
+--- a/src/Util.php
++++ b/src/Util.php
+@@ -33,6 +33,16 @@ class Util
+         return trim(self::corePath().'/'.trim($path, '/'), '/');
+     }
+
++    public static function integrationPath(): string
++    {
++        return trim((string) (self::config('integration_path') ?? self::corePath()), '/');
++    }
++
++    public static function integrationPathFor(string $path): string
++    {
++        return trim(self::integrationPath().'/'.trim($path, '/'), '/');
++    }
++
+     public static function callbackPath(): string
+     {
+         $path = trim((string) self::config('callback_path'), '/');

@@ -1,5 +1,41 @@
 # Current production release
 
+## December 5 X Social root URLs
+
+Mixpost Pro Team 7.8.0 reopened at **6:06 p.m. PST on December 5, 2026**.
+Sign-in now lives at [social.ducatix.com/login](https://social.ducatix.com/login),
+and workspace pages use root-level URLs. Old browser links
+redirect to their corresponding page. The registered provider return routes,
+webhooks, API, MCP, OAuth issuer and static asset paths retain their existing URLs.
+
+| Item | Verified value |
+| --- | --- |
+| Frozen image | `peachy/mixpost-pro:7.8.0-xsocial-root-path-24466e8` |
+| Immutable image ID | `sha256:a0d49f2dc97a49c2a80befc65cf0d495bdba3fdda9a730fd73c0b470c21a374d` |
+| Runtime customization source | `24466e8b687f39ba63b0d2253f3c973f139ba6c5` |
+| Source PR | [PR #48](https://github.com/DucatiXInc/mixpost/pull/48) |
+| Hosted CI | The release guard and all six PHP/Laravel combinations passed for the deployed source. |
+| Rollback image | `peachy/mixpost-pro:7.8.0-06db312-202612060118` |
+| Checkpoint and evidence | `/root/mixpost/backups/xsocial-root-path-rehearsal.Ozj4ts/` |
+
+The exact image passed 230 frozen checks. The restored-data rehearsal completed
+a signed OIDC login on the registered callback and reached a root workspace URL.
+The app-only cutover preserved all 53 mounts, the existing MySQL and Redis
+containers and the database schema. The final checker verified all 334 served
+assets, both live storage recovery probes and a full read-back of the 96-table
+database checkpoint. The operation recorded `state: accepted` at **6:13 p.m. PST**.
+
+An authenticated Chrome session confirmed that an old workspace bookmark lands
+at the root dashboard and that the Media Library opens at its new URL. The
+live Google check reached the account prompt with the registered return URL.
+Apple sign-in was disabled in production and exercised with isolated fixtures.
+
+The first cutover stopped when the replacement container lacked the parent
+directory for saved upload sessions. The previous release was restored and
+verified before retrying with the complete upload-session directory tree.
+Use `ROLLBACK.txt` in the accepted checkpoint to restore the earlier image,
+configuration and routes while preserving later database writes.
+
 ## December 4 X Social hostname cutover
 
 Mixpost Pro Team 7.8.0 reopened at **10:22 a.m. PST on December 4, 2026**
