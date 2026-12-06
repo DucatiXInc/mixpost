@@ -455,6 +455,18 @@ def verify(image, output, baseline, candidate_overrides=None):
                 snapshot = work / ('app-source-' + name.replace('/', '-'))
                 run(['docker', 'cp', f'{temporary_container}:{APP}/{name}', str(snapshot)])
                 fingerprints[APP + '/' + name] = sha(snapshot)
+            # Every image-baked override in the deployment manifest is fingerprinted, so a
+            # newly added one is proven like the rest, required by the register gate and
+            # rechecked by the startup guard on every start.
+            manifest = json.loads((REPO / 'ops/production-overrides/deployment-manifest.json').read_text())
+            baked = [entry['container'] for entry in manifest['overrides']
+                     if entry.get('delivery') == 'frozen-image' and entry['container'] not in fingerprints]
+            for destination in baked:
+                snapshot = work / ('image-override-' + destination.strip('/').replace('/', '-'))
+                run(['docker', 'cp', f'{temporary_container}:{destination}', str(snapshot)])
+                fingerprints[destination] = sha(snapshot)
+            if baked:
+                check_runtime_readability(image_id, bindings, baked, output / 'image-overrides-readability.log')
             if (package / BLUESKY_TRANSITION_FILES[0]).is_file():
                 print('Checking Bluesky callbacks, client identity and rotating-token refresh...', flush=True)
                 check_runtime_readability(image_id, [], [PRO + '/' + name for name in BLUESKY_TRANSITION_FILES]
