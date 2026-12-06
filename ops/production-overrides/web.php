@@ -1,7 +1,15 @@
 <?php
 
 use Illuminate\Http\Request;
+use Illuminate\Pipeline\Pipeline;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use Inovector\Mixpost\Http\Base\Controllers\Auth\AuthenticatedController;
+use Inovector\Mixpost\Http\Base\Controllers\Main\HomeController;
+use Inovector\Mixpost\Http\Base\Middleware\Authenticate;
+use Inovector\Mixpost\Http\Base\Middleware\Bootstrap;
+use Inovector\Mixpost\Http\Base\Middleware\HandleInertiaRequests;
+use Inovector\Mixpost\Http\Base\Middleware\Localization;
 use Inovector\Mixpost\Util;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -11,6 +19,23 @@ if (Util::corePath()) {
         ? redirect()->route('mixpost.login')
         : view('home'));
 } elseif (config('app.name') === 'X Social') {
+    // The root shows the X Social landing (the sign-in page) to signed-out
+    // visitors instead of redirecting them to /login. Signed-in users go
+    // through Mixpost's own Authenticate middleware to their workspace, as
+    // mixpost.home did. Registered after the package routes, so it replaces
+    // mixpost.home for GET / while route('mixpost.home') still resolves to /.
+    Route::get('/', static function (Request $request) {
+        if (! Auth::check()) {
+            return app(AuthenticatedController::class)->create();
+        }
+
+        return (new Pipeline(app()))
+            ->send($request)
+            ->through([Authenticate::class])
+            ->then(static fn () => app(HomeController::class)());
+    })->middleware(['web', Bootstrap::class, Localization::class, HandleInertiaRequests::class])
+        ->name('peachy.xsocial.home');
+
     // Only redirect legacy browser links which still have a named destination.
     // The registered callback and API routes keep their own, more specific paths.
     Route::get('mixpost/{legacyPath?}', static function (Request $request) {

@@ -15,9 +15,13 @@ candidate's committed npm lock and publish it into the staged application.
 Keep the staged package sources with the compiled assets in the frozen image.
 The release validator checks the registered auth sources and the byte-for-byte
 frontend rebuild. Deploy the reviewed `web.php` mount with the candidate.
-With `APP_NAME="X Social"`, the root redirects to the existing named sign-in
-route under `MIXPOST_CORE_PATH`; the mounted Peachy landing page is available
-under the previous app-name configuration.
+With `APP_NAME="X Social"` and Mixpost at the root (no `MIXPOST_CORE_PATH`),
+`/` renders the sign-in landing for signed-out visitors (route
+`peachy.xsocial.home`) instead of redirecting to `/login`; signed-in users pass
+Mixpost's `Authenticate` middleware and land on their workspace as before. Under
+a `MIXPOST_CORE_PATH`, the root still redirects to the named sign-in route, and
+the mounted Peachy landing page is available under the previous app-name
+configuration.
 
 Verify both entry points and the desktop and mobile designs on the candidate.
 Exercise disabled password sign-in, field errors, password sign-in and remember
