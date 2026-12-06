@@ -191,6 +191,25 @@ class PlannerTest(unittest.TestCase):
         self.assertEqual(result['bindChanges'], {})
         self.assertEqual(result['patchChecks'], ['ops/production-patches/bluesky-grant-client-7.8.0.patch'])
 
+    def test_build_output_is_made_readable_for_the_web_user(self):
+        import os
+        import tempfile
+        previous = os.umask(0o077)
+        try:
+            with tempfile.TemporaryDirectory() as scratch:
+                root = Path(scratch) / 'assets'
+                (root / 'chunks').mkdir(parents=True)
+                (root / 'chunks/app.js').write_text('x')
+                (root / 'manifest.json').write_text('{}')
+                self.assertEqual((root / 'manifest.json').stat().st_mode & 0o777, 0o600)
+                fd.readable_tree(root)
+                self.assertEqual(root.stat().st_mode & 0o777, 0o755)
+                self.assertEqual((root / 'chunks').stat().st_mode & 0o777, 0o755)
+                self.assertEqual((root / 'chunks/app.js').stat().st_mode & 0o777, 0o644)
+                self.assertEqual((root / 'manifest.json').stat().st_mode & 0o777, 0o644)
+        finally:
+            os.umask(previous)
+
     def test_patch_targets_and_path_safety(self):
         text = (ROOT / 'ops/production-patches/bluesky-grant-client-7.8.0.patch').read_text()
         targets = fd.patch_targets(text)

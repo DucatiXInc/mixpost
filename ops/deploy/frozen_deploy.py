@@ -228,6 +228,21 @@ def recipe_only_adds(base_text, target_text, added, manifest):
     return kept == base_text.splitlines() and len(target_lines) - len(kept) == len(expected)
 
 
+def readable_tree(root):
+    """Give a build output git's normal modes before it is COPYed into the image.
+
+    The dashboard runs this deployer under umask 077, so npm writes 0600 files and
+    0700 directories, and COPY keeps those modes: PHP-FPM (www-data) could then not
+    read the compiled assets. The validator's readability check caught it on
+    December 6, 2026.
+    """
+    root = Path(root)
+    for path in [root, *root.rglob('*')]:
+        if path.is_symlink():
+            continue
+        path.chmod(0o755 if path.is_dir() else 0o644)
+
+
 def patch_targets(patch_text):
     targets = []
     for line in patch_text.splitlines():
@@ -460,6 +475,7 @@ class Deploy:
                 shutil.copyfile(OVERLAYS / relative, overlay / relative)
                 lines.append(f'COPY --chmod=0644 overlay/{relative} {PRO}/{relative}')
             shutil.copytree(built, context / 'assets')
+            readable_tree(context / 'assets')
             shutil.rmtree(package / 'node_modules', ignore_errors=True)
             lines.append(f'COPY assets/ {ASSETS}/')
         tag = 'peachy/mixpost-pro:{}-{}-{}'.format(record['version'], plan['target'][:7],
