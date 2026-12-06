@@ -58,7 +58,8 @@ Apple "Hide My Email" relay address is refused unless that identity was linked
 before. Like the Google callback it logs in with remember-me and does not ask
 for a second factor.
 
-Routes, under the Mixpost core path:
+The redirect and completion routes use the Mixpost core path. The return route
+uses the callback prefix.
 
 - `GET auth/apple/redirect` (web, guest): single-use state + nonce in the cache,
   bound to the browser's session; redirects to Apple with `response_mode=form_post`.
