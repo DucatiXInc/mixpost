@@ -25,6 +25,9 @@
   --xs-ground: #07090e;
   --xs-panel: #10131c;
   --xs-cyan: #19e3ff;
+  /* X Social's product colour (hot pink, Backlot brand, Dec 5): the X, the tagline and the primary
+     button. Cyan stays the shared system colour for links and focus. */
+  --xs-pink: #ff4fd8;
   --xs-yellow: #ffd23f;
   --xs-border: #ffffff24;
   --xs-muted: #ffffffb8;
@@ -107,9 +110,17 @@
 }
 
 .xs-tagline {
-  color: var(--xs-cyan);
+  color: var(--xs-pink);
   font-size: 20px;
   letter-spacing: .38em;
+}
+
+/* The home page's intro under the tagline (sign-in only, Social-Home board). */
+.xs-intro {
+  max-width: 640px;
+  margin: 0;
+  font-size: 17px;
+  color: var(--xs-muted);
 }
 
 .xs-message svg {
@@ -218,7 +229,7 @@
 .xs-provider + .xs-provider { margin-top: 12px; }
 .xs-primary {
   min-height: 52px;
-  background: var(--xs-cyan);
+  background: var(--xs-pink);
   color: var(--xs-ground);
   font: 700 17px/1.2 var(--xs-label-font);
   letter-spacing: .22em;
