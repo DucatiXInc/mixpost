@@ -26,8 +26,10 @@ assets, both live storage recovery probes and a full read-back of the 96-table
 database checkpoint. The operation recorded `state: accepted` at **6:13 p.m. PST**.
 
 An authenticated Chrome session confirmed that an old workspace bookmark lands
-at the root dashboard and that the Media Library opens at its new URL. The
-live Google check reached the account prompt with the registered return URL.
+at the root dashboard and that the Media Library opens at its new URL. After
+signing out of X Social in Chrome, a fresh Google sign-in from `/login` completed
+and landed on the authenticated workspace dashboard at `/<workspace-id>/dashboard`,
+without the `/mixpost` prefix.
 Apple sign-in was disabled in production and exercised with isolated fixtures.
 
 The first cutover stopped when the replacement container lacked the parent
