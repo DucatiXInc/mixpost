@@ -26,5 +26,8 @@ it('preserves the production health registration and home route overrides', func
         ->toContain('if (Util::corePath())')
         ->toContain("Route::get('/', fn () => config('app.name') === 'X Social'")
         ->toContain("? redirect()->route('mixpost.login')")
-        ->toContain(": view('home'));");
+        ->toContain(": view('home'));")
+        ->toContain("return app(AuthenticatedController::class)->create();")
+        ->toContain("->through([Authenticate::class])")
+        ->toContain("->name('peachy.xsocial.home');");
 });
