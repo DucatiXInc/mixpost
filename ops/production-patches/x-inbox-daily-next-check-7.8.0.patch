@@ -1,0 +1,88 @@
+--- a/resources/js/Components/Inbox/EngagementChannelsPopover.vue
++++ b/resources/js/Components/Inbox/EngagementChannelsPopover.vue
+@@ -1,11 +1,12 @@
+ <script setup>
+-import { computed } from 'vue'
++import { computed, ref } from 'vue'
+ import { formatDistanceToNow, parseISO } from 'date-fns'
+ import Dropdown from '@/Components/Dropdown/Dropdown.vue'
+ import PureButton from '@/Components/Button/PureButton.vue'
+ import Badge from '@/Components/DataDisplay/Badge.vue'
+ import ProviderIcon from '@/Components/Account/ProviderIcon.vue'
+ import InformationCircle from '@/Icons/InformationCircle.vue'
++import { nextXReplySyncLabel } from './xReplySchedule.js'
+
+ const props = defineProps({
+   // Connected accounts that support engagement, each with its fetch mode and (for polled
+@@ -31,6 +32,9 @@
+ )
+ const polledPlatforms = computed(() => props.platforms.filter(platform => platform.mode === 'poll'))
+
++const referenceTime = ref(new Date())
++const nextXCheck = computed(() => nextXReplySyncLabel(referenceTime.value))
++
+ // Compact cadence label: 15 → "15m", 60 → "1h".
+ const intervalLabel = minutes => {
+   if (!minutes) return ''
+@@ -63,6 +67,7 @@
+     width-classes="w-80"
+     :closeable-on-content="false"
+     class="flex"
++    @open="referenceTime = new Date()"
+   >
+     <template #trigger>
+       <PureButton
+@@ -128,12 +133,21 @@
+                     <Badge variant="neutral" size="sm" class="shrink-0">
+                       {{
+                         $t('inbox.channels_every', {
+-                          interval: intervalLabel(channel.poll_interval_minutes)
++                          interval:
++                            channel.provider === 'twitter'
++                              ? '1d'
++                              : intervalLabel(channel.poll_interval_minutes)
+                         })
+                       }}
+                     </Badge>
+                   </div>
+-                  <p v-if="lastChecked(channel)" class="text-xs text-fg-neutral-secondary">
++                  <div v-if="channel.provider === 'twitter'" class="text-xs text-fg-neutral-secondary">
++                    <p v-if="lastChecked(channel)">
++                      {{ $t('inbox.channels_last_checked', { time: lastChecked(channel) }) }}
++                    </p>
++                    <p>{{ $t('inbox.channels_next_check', { time: nextXCheck }).replace('~', '') }}</p>
++                  </div>
++                  <p v-else-if="lastChecked(channel)" class="text-xs text-fg-neutral-secondary">
+                     {{ $t('inbox.channels_last_checked', { time: lastChecked(channel) }) }}
+                     <span class="text-fg-neutral-secondary">·</span>
+                     {{ $t('inbox.channels_next_check', { time: nextCheck(channel) }) }}
+--- /dev/null
++++ b/resources/js/Components/Inbox/xReplySchedule.js
+@@ -0,0 +1,27 @@
++import formatInTimeZone from 'date-fns-tz/formatInTimeZone'
++import zonedTimeToUtc from 'date-fns-tz/zonedTimeToUtc'
++
++// Matches the Mixpost host's mixpost-x-reply-sync.timer.
++const timeZone = 'America/Los_Angeles'
++const pollTime = '03:20:00'
++
++export const nextXReplySync = now => {
++  const today = formatInTimeZone(now, timeZone, 'yyyy-MM-dd')
++  const next = zonedTimeToUtc(today + 'T' + pollTime, timeZone)
++  if (next > now) return next
++
++  // Advance the Pacific calendar date even on days with 23 or 25 hours.
++  const tomorrow = new Date(today + 'T00:00:00Z')
++  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1)
++  return zonedTimeToUtc(tomorrow.toISOString().slice(0, 10) + 'T' + pollTime, timeZone)
++}
++
++const dateLabel = new Intl.DateTimeFormat(undefined, {
++  timeZone,
++  weekday: 'short',
++  hour: 'numeric',
++  minute: '2-digit',
++  timeZoneName: 'short'
++})
++
++export const nextXReplySyncLabel = now => dateLabel.format(nextXReplySync(now))

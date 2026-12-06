@@ -1,0 +1,9 @@
+[Unit]
+Description=Sync Mixpost X engagement daily at 3:20 a.m. Pacific
+
+[Timer]
+OnCalendar=*-*-* 03:20:00 America/Los_Angeles
+Persistent=true
+
+[Install]
+WantedBy=timers.target
