@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import ducatix from './ducati-x.svg'
-import wordmark from './brand/xsocial-wordmark.svg'
+import wordmark from './xsocial-wordmark.svg'
 import Landing from './Landing.vue'
 import './auth.css'
 
