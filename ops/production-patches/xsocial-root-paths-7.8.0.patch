@@ -102,16 +102,16 @@ diff --git a/src/Http/Base/Controllers/Main/IntegrationsController.php b/src/Htt
 index de0be1f..298d22d 100644
 --- a/src/Http/Base/Controllers/Main/IntegrationsController.php
 +++ b/src/Http/Base/Controllers/Main/IntegrationsController.php
-@@ -11,7 +11,7 @@ use Inovector\Mixpost\Enums\WorkspaceUserRole;
+@@ -11,7 +11,8 @@ use Inovector\Mixpost\Enums\WorkspaceUserRole;
  use Inovector\Mixpost\Facades\Access;
  use Inovector\Mixpost\Mixpost;
  use Inovector\Mixpost\Models\Webhook;
--use Inovector\Mixpost\Util;
 +use Inovector\Mixpost\OAuth\OAuthUrls;
+ use Inovector\Mixpost\Util;
 
  class IntegrationsController extends Controller
  {
-@@ -43,7 +43,7 @@ class IntegrationsController extends Controller
+@@ -43,7 +44,7 @@ class IntegrationsController extends Controller
              'integration' => $integration,
              'mcp_url' => route('mixpost.mcp'),
              'mcp_docs_url' => Util::config('external_urls.mcp_docs_url'),

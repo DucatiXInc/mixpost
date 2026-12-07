@@ -1,5 +1,46 @@
 # Current production release
 
+## December 7 Mixpost Pro 7.10.0 and X OAuth 2.0
+
+Mixpost Pro Team 7.10.0 reopened at **1:05 p.m. PST on December 7, 2026**.
+All eight existing X accounts exchanged their OAuth 1.0a grants for OAuth
+2.0 without signing in again. Live read-back before and after reopening
+confirmed eight matching X identities and eight stored refresh tokens with
+the required user, post, and media scopes. The exchange reported zero failures
+and zero reconnects.
+
+| Item | Verified value |
+| --- | --- |
+| Licensed package source | `5983271c54a9f5a36c89a4b12b90fd3bcd097c3e` |
+| Composer lock SHA-256 | `f675a385a82ab1d5c9fb70659d92e0ccfe8f5e12f1ae300c0218873bbadbd06f` |
+| Frozen image | `peachy/mixpost-pro:7.10.0-041405e-20261207-canonical` |
+| Immutable image ID | `sha256:b1eb0f5b8c46ae3a79ef5317b33e7a3fdbab2e2e9445867a669620cb784ccf29` |
+| Runtime source | `041405e7403880a9eb4c8956a59873fb72a2b178` |
+| Source and hosted CI | [PR #57](https://github.com/DucatiXInc/mixpost/pull/57). All eight hosted checks passed for the runtime source. |
+| Rollback image | `peachy/mixpost-pro:7.8.0-95eed81-202612072018` |
+| Exact rollback image ID | `sha256:da6e42bd874da548091f1a3bc106fa197130457ac39052e6006d135f74cdcf3a` |
+| Checkpoint | `/root/mixpost/backups/v710-production-20261207.UaGd3WwF/` |
+
+The exact image passed 230 frozen checks and matched all 73 registered runtime
+sources and the startup wrapper. The isolated database passed 39 regression
+suites, eight simulated exchanges, the transient-failure and reconnect-handling
+fixtures, and the preserved Google callback and API/MCP path checks. The app-only
+cutover preserved 53 mount locations, both Compose files, MySQL, Redis, and the
+database schema. Business data matched before and after the application migrations.
+
+The final checker matched all 341 served assets and passed both live storage
+probes. In authenticated Chrome, a synthetic video upload interrupted at 60%
+resumed the same chunk session, completed with HTTP 201, and played from cloud
+storage. The fixture, its session, and all three stored objects and their
+versions were removed. Google’s existing callback and the daily X reply timer
+were verified. The checkpoint wrapper recorded `state: accepted` at **1:07 p.m.
+PST**. The acceptance checks did not publish a social post.
+
+The drained backup includes the complete SQL dump and the encrypted pre-upgrade
+X account and service rows. Before any rollback after reopening, reconcile
+later queue work and database changes. Preserve the previous exact image,
+matching binds and passing gate with the recovery checkpoint.
+
 ## December 7 X Social Google sign-in fix
 
 Mixpost Pro Team 7.8.0 reopened at **12:26 p.m. PST on December 7, 2026**.

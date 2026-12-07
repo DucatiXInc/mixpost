@@ -114,8 +114,11 @@ an unknown Apple ID is refused with the invite message.
 
 ## Root dashboard URLs
 
-The root dashboard candidate applies `xsocial-root-paths-7.8.0.patch` to the
-exact Pro source before freezing the image. Its settings are
+Apply `xsocial-root-paths-7.8.0.patch` to the exact Pro source before freezing
+the image. The patch also applies to pristine Pro 7.10.0. When updating an
+existing frozen image, verify every patched file because selected PHP helpers
+can survive a vendor replacement while route or configuration files revert.
+The production settings are
 `MIXPOST_CORE_PATH=""`, `MIXPOST_CALLBACK_PATH=mixpost`, and
 `MIXPOST_INTEGRATION_PATH=mixpost`. The Google and Apple return routes use
 the callback prefix. API, MCP, OAuth token endpoints, OAuth discovery and the

@@ -2,6 +2,7 @@
 
 namespace Inovector\Mixpost\SocialProviders\Bluesky\Concerns;
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -19,6 +20,7 @@ trait ManagesPost
     use UsesOAuthAgent;
     use UsesUploads;
     use UsesValues;
+    use UsesVideoService;
 
     public function publishPost(string $text, Collection $media, array $params = []): SocialProviderResponse
     {
@@ -41,7 +43,12 @@ trait ManagesPost
             $this->embedUrlCard($media, $params, $postParams);
 
             if ($video = $media->first(fn ($media) => $media->isVideo())) {
-                $this->embedVideo($video, $postParams);
+                $resume = Arr::get($params, 'resume');
+                $videoResponse = $this->uploadVideo($video, $this->resumeState($resume), $this->resumeAttempt($resume));
+                if (! $videoResponse->isOk()) {
+                    return $videoResponse;
+                }
+                $this->embedVideo($video, $videoResponse->blob, $postParams);
             } else {
                 $this->embedImages($media->filter(fn ($media) => $media->isImage()), $postParams);
             }
@@ -145,18 +152,23 @@ trait ManagesPost
         ];
     }
 
-    private function embedVideo(Media $video, array &$postParams): void
+    private function embedVideo(Media $video, array $blob, array &$postParams): void
     {
-        $response = $this->uploadBlob($video);
-
-        if ($response->hasError()) {
-            throw new RuntimeException(json_encode($response->context()));
-        }
-
         $postParams['embed'] = [
             '$type' => 'app.bsky.embed.video',
-            'video' => $response->blob,
+            'video' => $blob,
         ];
+
+        if ($video->alt_text) {
+            $postParams['embed']['alt'] = $video->alt_text;
+        }
+
+        $width = (int) Arr::get($video->data ?? [], 'width');
+        $height = (int) Arr::get($video->data ?? [], 'height');
+
+        if ($width > 0 && $height > 0) {
+            $postParams['embed']['aspectRatio'] = ['width' => $width, 'height' => $height];
+        }
     }
 
     private function embedUrlCard(Collection $media, array $params, array &$postParams): void

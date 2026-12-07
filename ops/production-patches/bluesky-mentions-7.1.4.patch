@@ -1,11 +1,175 @@
 --- a/src/SocialProviders/Bluesky/Helpers.php
 +++ b/src/SocialProviders/Bluesky/Helpers.php
-@@ -124,7 +124,7 @@
-     private static function resolveMention(string $server, string $handle): ?string
-     {
-         try {
--            $response = Http::retry(3, 1000)->timeout(5)->get("$server/xrpc/com.atproto.identity.resolveHandle", [
+@@ -3,6 +3,7 @@
+ namespace Inovector\Mixpost\SocialProviders\Bluesky;
+
+ use Exception;
++use Illuminate\Http\Client\ConnectionException;
+ use Illuminate\Support\Facades\Http;
+
+ class Helpers
+@@ -35,7 +36,6 @@
+         $shortenedText = $text;
+         $offset = 0;
+
+-        // Parse URLs first and shorten them in the text
+         $urls = self::parseUrls($text);
+
+         foreach ($urls as $url) {
+@@ -44,13 +44,10 @@
+             $originalLength = strlen($originalUrl);
+             $shortenedLength = strlen($shortened);
+             $lengthDiff = $originalLength - $shortenedLength;
+-
+-            // Replace the URL in the text with the shortened version
+             $beforeUrl = mb_substr($shortenedText, 0, $url['start'] + $offset, '8bit');
+             $afterUrl = mb_substr($shortenedText, $url['start'] + $offset + $originalLength, null, '8bit');
+             $shortenedText = $beforeUrl.$shortened.$afterUrl;
+
+-            // Add facet with adjusted byte positions and full URI
+             $facets[] = [
+                 'index' => [
+                     'byteStart' => $url['start'] + $offset,
+@@ -65,30 +62,12 @@
+             $offset -= $lengthDiff;
+         }
+
+-        // Parse mentions with adjusted positions
+         foreach (self::parseMentions($shortenedText) as $mention) {
+-            $response = Http::timeout(5)->get("$server/xrpc/com.atproto.identity.resolveHandle", [
+-                'handle' => $mention['handle'],
+-            ]);
+-
+-            if (! $response->successful()) {
+-                continue;
+-            }
+-
+-            if (! $did = $response->json('did')) {
+-                continue;
+-            }
+-
+-            $facets[] = [
+-                'index' => [
+-                    'byteStart' => $mention['start'],
+-                    'byteEnd' => $mention['end'],
+-                ],
+-                'features' => [['$type' => 'app.bsky.richtext.facet#mention', 'did' => $did]],
+-            ];
+-        }
+-
+-        // Parse hashtags with adjusted positions
++            if ($did = self::resolveMention($server, $mention['handle'])) {
++                $facets[] = self::mentionFacet($mention, $did);
++            }
++        }
++
+         foreach (self::parseHashtags($shortenedText) as $hashtag) {
+             $facets[] = [
+                 'index' => [
+@@ -102,10 +81,7 @@
+             ];
+         }
+
+-        return [
+-            'text' => $shortenedText,
+-            'facets' => $facets,
+-        ];
++        return ['text' => $shortenedText, 'facets' => $facets];
+     }
+
+     public static function parseFacets(string $text, string $server): array
+@@ -113,33 +89,14 @@
+         $facets = [];
+
+         foreach (self::parseMentions($text) as $mention) {
+-            $response = Http::timeout(5)->get("$server/xrpc/com.atproto.identity.resolveHandle", [
+-                'handle' => $mention['handle'],
+-            ]);
+-
+-            if (! $response->successful()) {
+-                continue;
+-            }
+-
+-            if (! $did = $response->json('did')) {
+-                continue;
+-            }
+-
+-            $facets[] = [
+-                'index' => [
+-                    'byteStart' => $mention['start'],
+-                    'byteEnd' => $mention['end'],
+-                ],
+-                'features' => [['$type' => 'app.bsky.richtext.facet#mention', 'did' => $did]],
+-            ];
++            if ($did = self::resolveMention($server, $mention['handle'])) {
++                $facets[] = self::mentionFacet($mention, $did);
++            }
+         }
+
+         foreach (self::parseUrls($text) as $url) {
+             $facets[] = [
+-                'index' => [
+-                    'byteStart' => $url['start'],
+-                    'byteEnd' => $url['end'],
+-                ],
++                'index' => ['byteStart' => $url['start'], 'byteEnd' => $url['end']],
+                 'features' => [[
+                     '$type' => 'app.bsky.richtext.facet#link',
+                     'uri' => $url['url'],
+@@ -149,10 +106,7 @@
+
+         foreach (self::parseHashtags($text) as $hashtag) {
+             $facets[] = [
+-                'index' => [
+-                    'byteStart' => $hashtag['start'],
+-                    'byteEnd' => $hashtag['end'],
+-                ],
++                'index' => ['byteStart' => $hashtag['start'], 'byteEnd' => $hashtag['end']],
+                 'features' => [[
+                     '$type' => 'app.bsky.richtext.facet#tag',
+                     'tag' => $hashtag['tag'],
+@@ -161,6 +115,31 @@
+         }
+
+         return $facets;
++    }
++
++    /**
++     * A mention is optional enrichment. Retry a transient lookup twice, then
++     * publish the post as plain text if Bluesky's identity service is unavailable.
++     */
++    private static function resolveMention(string $server, string $handle): ?string
++    {
++        try {
 +            $response = Http::retry(3, 1000, throw: false)->timeout(5)->get("$server/xrpc/com.atproto.identity.resolveHandle", [
-                 'handle' => $handle,
-             ]);
-         } catch (ConnectionException) {
++                'handle' => $handle,
++            ]);
++        } catch (ConnectionException) {
++            return null;
++        }
++
++        return $response->successful() ? $response->json('did') : null;
++    }
++
++    private static function mentionFacet(array $mention, string $did): array
++    {
++        return [
++            'index' => ['byteStart' => $mention['start'], 'byteEnd' => $mention['end']],
++            'features' => [['$type' => 'app.bsky.richtext.facet#mention', 'did' => $did]],
++        ];
+     }
+
+     public static function parseMentions(string $text): array
+@@ -207,10 +186,10 @@
+         if (preg_match_all($hashtagRegex, $text, $matches, PREG_OFFSET_CAPTURE)) {
+             foreach ($matches[1] as $match) {
+                 $tag = trim($match[0]);
+-                $tag = preg_replace('/\p{P}+$/u', '', $tag); // Strip trailing punctuation
++                $tag = preg_replace('/\p{P}+$/u', '', $tag);
+
+                 if (mb_strlen($tag) > 66) {
+-                    continue; // Max length check (inclusive of #, max 64 chars)
++                    continue;
+                 }
+
+                 $spans[] = [

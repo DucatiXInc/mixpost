@@ -3,7 +3,10 @@
 namespace Inovector\Mixpost\SocialProviders\Twitter\Concerns;
 
 use Exception;
+use GuzzleHttp\Client;
+use GuzzleHttp\Psr7\HttpFactory;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Inovector\Mixpost\Enums\SocialProviderResponseStatus;
 use Inovector\Mixpost\Mixpost;
@@ -11,6 +14,12 @@ use Inovector\Mixpost\Models\Media;
 use Inovector\Mixpost\Support\MediaFilesystem;
 use Inovector\Mixpost\Support\SocialProviderResponse;
 use Inovector\Mixpost\Support\TemporaryDirectory;
+use Inovector\XOAuth\Exception\ApiException;
+use Inovector\XOAuth\Exception\TransportException;
+use Inovector\XOAuth\Exception\UnexpectedResponseException;
+use Inovector\XOAuth\Media\MediaCategory;
+use Inovector\XOAuth\Media\MediaSource;
+use Inovector\XOAuth\XOAuth;
 
 trait ManagesResources
 {
@@ -22,16 +31,20 @@ trait ManagesResources
 
     public function getAccount(): SocialProviderResponse
     {
-        $response = $this->connection->get('users/me', ['user.fields' => 'profile_image_url,created_at,verified,verified_type']);
+        if ($response = $this->prepareRequest()) {
+            return $response;
+        }
 
-        return $this->buildResponse($response, function () use ($response) {
+        $response = $this->api()->get('users/me', ['user.fields' => 'profile_image_url,created_at,verified,verified_type']);
+
+        return $this->buildResponse($response, function ($body) {
             return [
-                'id' => $response->data->id,
-                'name' => $response->data->name,
-                'username' => $response->data->username,
-                'image' => str_replace('normal', '400x400', $response->data->profile_image_url),
+                'id' => $body->data->id,
+                'name' => $body->data->name,
+                'username' => $body->data->username,
+                'image' => str_replace('normal', '400x400', $body->data->profile_image_url),
                 'data' => [
-                    'verified' => $response->data->verified,
+                    'verified' => $body->data->verified,
                 ],
             ];
         });
@@ -39,6 +52,10 @@ trait ManagesResources
 
     public function publishPost(string $text, Collection $media, array $params = []): SocialProviderResponse
     {
+        if ($response = $this->prepareRequest()) {
+            return $response;
+        }
+
         try {
             $mediaResult = $this->uploadMedia($media, $params['resume']['state'] ?? []);
         } catch (Exception $exception) {
@@ -53,16 +70,11 @@ trait ManagesResources
             return $this->response(SocialProviderResponseStatus::ERROR, $mediaResult['errors']);
         }
 
-        return match ($this->getTier()) {
-            'legacy' => $this->storePostWithApiV1($text, $mediaResult, $params),
-            default => $this->storePostWithApiV2($text, $mediaResult, $params),
-        };
+        return $this->storePostWithApiV2($text, $mediaResult, $params);
     }
 
     public function uploadMedia(Collection $media, array $resume = []): array
     {
-        $this->connection->setApiVersion('1.1');
-
         $ids = [];
         $errors = [];
         $mediaState = ($resume['kind'] ?? null) === 'twitter_media' ? $resume : [];
@@ -83,6 +95,7 @@ trait ManagesResources
                 // Poll only the accepted upload. The publishing pipeline persists this
                 // checkpoint before releasing the job, including across worker restarts.
                 $result = (object) ['media_id_string' => $saved['id']];
+                $uploadCode = 200;
             }
 
             if (! $saved && ! $chunkUpload) {
@@ -113,7 +126,7 @@ trait ManagesResources
                     ], retryAfter: $delay)];
                 }
 
-                $result = $imageUpload['result'];
+                [$uploadCode, $result] = $imageUpload['response'];
             }
 
             if (! $saved && $chunkUpload) {
@@ -127,7 +140,7 @@ trait ManagesResources
                 $this->logPublishTiming('media_download', $uploadItem, $downloadStartedAt);
 
                 try {
-                    $result = $this->uploadTwitterChunkedMedia(
+                    [$uploadCode, $result] = $this->uploadTwitterChunkedMedia(
                         $uploadItem,
                         $mediaFilePath['fullPath'] ?? $mediaFilePath,
                     );
@@ -136,12 +149,6 @@ trait ManagesResources
                         $mediaFilePath['temporaryDirectory']->delete();
                     }
                 }
-            }
-
-            if (! $result) {
-                $errors[] = $result;
-
-                continue;
             }
 
             $mediaId = $result->media_id_string
@@ -153,7 +160,7 @@ trait ManagesResources
                 Log::warning('mixpost.twitter_media_upload_failed', [
                     'account_id' => $this->values['account_id'] ?? null,
                     'media_id' => $item->id ?? null,
-                    'http_code' => $this->connection->getLastHttpCode(),
+                    'http_code' => $uploadCode,
                     'errors' => $uploadErrors,
                 ]);
 
@@ -186,10 +193,7 @@ trait ManagesResources
             $uploads[$item->id]['done'] = true;
 
             if ($item->alt_text) {
-                $this->connection->mediaMetadataCreate(
-                    media_id: $mediaId,
-                    alt_text: $item->alt_text
-                );
+                $this->api()->media()->setAltText($mediaId, $item->alt_text);
             }
 
             $ids[] = $mediaId;
@@ -210,14 +214,7 @@ trait ManagesResources
 
     protected function twitterProcessingStatus(string $mediaId, array &$saved): array
     {
-        $this->connection->setApiVersion('1.1');
-        try {
-            $result = $this->connection->mediaStatus($mediaId);
-            $code = $this->connection->getLastHttpCode();
-        } catch (Exception $exception) {
-            $result = (object) ['message' => 'X media status connection interrupted'];
-            $code = 0;
-        }
+        [$code, $result] = $this->readTwitterMediaStatus($mediaId);
         $state = data_get($result, 'processing_info.state');
         if ($code === 200 && in_array($state, ['pending', 'in_progress', 'succeeded'], true)) {
             $saved['failures'] = 0;
@@ -244,13 +241,26 @@ trait ManagesResources
         return ['delay' => min(300, 15 * (2 ** ($saved['failures'] - 1)))];
     }
 
+    protected function readTwitterMediaStatus(string $mediaId): array
+    {
+        try {
+            $response = $this->api()->get('media/upload', ['command' => 'STATUS', 'media_id' => $mediaId]);
+        } catch (TransportException) {
+            return [0, ['message' => 'X media status connection interrupted']];
+        }
+
+        $body = $response->tryJson() ?? [];
+
+        return [$response->status(), $response->isSuccessful() ? ($body['data'] ?? $body) : $body];
+    }
+
     private function twitterProcessingError(mixed $result): string
     {
         $message = data_get($result, 'processing_info.error.message');
         return $message ? 'X video processing failed: '.$message : 'upload_failed';
     }
 
-    /** @return array{result: mixed}|array{read_failed: true} */
+    /** @return array{response: array}|array{read_failed: true} */
     private function uploadTwitterImage(Media $item): array
     {
         $directory = null;
@@ -261,8 +271,7 @@ trait ManagesResources
             } elseif ($item->isLocalAdapter()) {
                 $path = $item->getFullPath();
             } else {
-                // Give TwitterOAuth a local path so it never fetches the public
-                // URL for media managed by Mixpost's storage disk.
+                // Read managed media through its configured storage disk.
                 $directory = TemporaryDirectory::make();
                 $path = $directory->path(basename($item->path));
                 try {
@@ -276,32 +285,19 @@ trait ManagesResources
                 }
             }
 
-            return ['result' => $this->connection->upload('media/upload', [
-                'media' => $path,
-                'media_type' => $item->mime_type,
-                'media_category' => 'tweet_image',
-                'total_bytes' => $item->size,
-            ])];
+            return ['response' => $this->sendTwitterMedia($path, $item->mime_type, MediaCategory::TweetImage, $item->disk === 'external_media')];
         } finally {
             $directory?->delete();
         }
     }
 
-    protected function uploadTwitterChunkedMedia(Media $uploadItem, string $mediaPath): mixed
+    protected function uploadTwitterChunkedMedia(Media $uploadItem, string $mediaPath): array
     {
-        // The provider supports chunks up to 5 MB. The library default is only
-        // 250 KB, which turned a 46 MB video into 185 separate requests.
-        $this->connection->setChunkSize(self::TWITTER_CHUNK_SIZE_BYTES);
+        $category = $uploadItem->isImageGif() ? MediaCategory::TweetGif : MediaCategory::TweetVideo;
 
         for ($attempt = 1; $attempt <= self::TWITTER_CHUNKED_UPLOAD_MAX_ATTEMPTS; $attempt++) {
             $uploadStartedAt = microtime(true);
-            $result = $this->connection->upload('media/upload', [
-                'media' => $mediaPath,
-                'media_type' => $uploadItem->mime_type,
-                'media_category' => $uploadItem->isImageGif() ? 'tweet_gif' : 'tweet_video',
-                'total_bytes' => $uploadItem->size,
-            ], ['chunkedUpload' => true]);
-            $httpCode = $this->connection->getLastHttpCode();
+            [$httpCode, $result] = $this->sendTwitterMedia($mediaPath, $uploadItem->mime_type, $category);
 
             $this->logPublishTiming('media_upload', $uploadItem, $uploadStartedAt, [
                 'attempt' => $attempt,
@@ -310,7 +306,7 @@ trait ManagesResources
 
             if (! $this->twitterChunkedUploadShouldRetry($result, $httpCode)
                 || $attempt === self::TWITTER_CHUNKED_UPLOAD_MAX_ATTEMPTS) {
-                return $result;
+                return [$httpCode, $result];
             }
 
             Log::warning('mixpost.twitter_media_upload_retry', [
@@ -325,7 +321,65 @@ trait ManagesResources
             sleep($attempt);
         }
 
-        return null;
+        throw new \LogicException('X upload attempts exhausted without a response.');
+    }
+
+    protected function sendTwitterMedia(string $path, string $mimeType, MediaCategory $category, bool $external = false): array
+    {
+        $remote = null;
+        try {
+            if ($external) {
+                $remote = Http::withOptions(['stream' => true])->timeout(60)->get($path)->throw()->toPsrResponse()->getBody();
+                $source = MediaSource::spool($remote, $mimeType);
+            } else {
+                $source = MediaSource::fromPath($path, $mimeType);
+            }
+
+            // The normal provider client returns non-2xx responses. Uploads must
+            // instead stop immediately when any append fails.
+            $factory = new HttpFactory;
+            $client = new XOAuth(
+                httpClient: new Client(['handler' => Http::buildHandlerStack(), 'connect_timeout' => 10, 'timeout' => 60]),
+                requestFactory: $factory,
+                streamFactory: $factory,
+            );
+            $uploader = $client->withToken($this->getAccessToken()['access_token'])->media();
+            $uploaded = $category === MediaCategory::TweetImage
+                ? $uploader->upload($source, $category)
+                : $uploader->uploadChunked($source, $category, chunkSize: self::TWITTER_CHUNK_SIZE_BYTES);
+
+            $payload = (object) ['media_id_string' => $uploaded->id];
+            if ($uploaded->processing) {
+                $payload->processing_info = [
+                    'state' => $uploaded->processing->state->value,
+                    'check_after_secs' => $uploaded->processing->checkAfterSecs,
+                    'error' => $uploaded->processing->error,
+                ];
+            }
+
+            return [200, $payload];
+        } catch (ApiException|UnexpectedResponseException $error) {
+            $response = $error->response();
+            $body = $response->tryJson() ?? [];
+            $data = $body['data'] ?? null;
+
+            // FINALIZE may acknowledge the upload with a media ID and an unknown
+            // processing state. Preserve the checkpoint and let the status poll
+            // enforce the explicit-success contract.
+            if ($response->isSuccessful() && is_array($data) && is_string($data['id'] ?? null)
+                && str_ends_with($response->request()->getUri()->getPath(), '/finalize')) {
+                return [$response->status(), (object) [
+                    'media_id_string' => $data['id'],
+                    'processing_info' => $data['processing_info'] ?? ['state' => 'unknown'],
+                ]];
+            }
+
+            return [$response->status(), $body];
+        } catch (TransportException) {
+            return [0, ['message' => 'X media upload connection interrupted']];
+        } finally {
+            $remote?->close();
+        }
     }
 
     protected function twitterChunkedUploadShouldRetry(mixed $result, int $httpCode): bool
@@ -392,47 +446,8 @@ trait ManagesResources
         return [$message === '' ? 'media_upload_missing_id' : "X media upload error: $message"];
     }
 
-    protected function storePostWithApiV1(string $text, array $mediaResult, array $params): SocialProviderResponse
-    {
-        $this->connection->setApiVersion('1.1');
-
-        $postParameters = ['status' => $text];
-
-        if ($lastId = $params['last_id'] ?? null) {
-            $postParameters['in_reply_to_status_id'] = $lastId;
-        }
-
-        if (! empty($mediaResult['ids'])) {
-            $postParameters['media_ids'] = implode(',', $mediaResult['ids']);
-        }
-
-        $postStartedAt = microtime(true);
-        $postResult = $this->connection->post('statuses/update', $postParameters);
-        $this->logPublishTiming('tweet_create_v1', null, $postStartedAt, [
-            'http_code' => $this->connection->getLastHttpCode(),
-        ]);
-
-        $httpCode = $this->connection->getLastHttpCode();
-
-        if ($httpCode !== 201) {
-            Mixpost::reportException(new Exception(json_encode($postResult) ?: 'An error occurred while creating the post.'));
-
-            $error = $postResult->errors[0]->message ?? (json_encode($postResult) ?: 'An error occurred while creating the post.');
-
-            return $this->response(SocialProviderResponseStatus::ERROR, [$error]);
-        }
-
-        return $this->buildResponse($postResult, function () use ($postResult) {
-            return [
-                'id' => $postResult->id,
-            ];
-        });
-    }
-
     protected function storePostWithApiV2(string $text, array $mediaResult, array $params): SocialProviderResponse
     {
-        $this->connection->setApiVersion('2');
-
         $postParameters = ['text' => $text];
 
         if ($lastId = $params['last_id'] ?? null) {
@@ -444,41 +459,46 @@ trait ManagesResources
         }
 
         $postStartedAt = microtime(true);
-        $postResult = $this->connection->post('tweets', $postParameters, ['jsonPayload' => true]);
+        $response = $this->api()->post('tweets', $postParameters);
         $this->logPublishTiming('tweet_create_v2', null, $postStartedAt, [
-            'http_code' => $this->connection->getLastHttpCode(),
+            'http_code' => $response->status(),
         ]);
 
-        if ($this->connection->getLastHttpCode() !== 201) {
-            Mixpost::reportException(new Exception(json_encode($postResult) ?: 'An error occurred while creating the post.'));
+        if ($response->status() !== 201) {
+            Mixpost::reportException(new Exception($response->body() ?: 'An error occurred while creating the post.'));
 
-            $title = $postResult->title ?? '';
-            $detail = $postResult->detail ?? '';
+            $problem = $response->problem();
+            $title = $problem->title ?? '';
+            $detail = $problem->detail ?? '';
 
             $error = $title === 'CreditsDepleted'
                 ? $title
-                : (trim("$title: $detail") ?: 'An error occurred while creating the post.');
+                : (trim("$title: $detail", ': ') ?: 'An error occurred while creating the post.');
 
             return $this->response(SocialProviderResponseStatus::ERROR, [$error]);
         }
 
-        return $this->buildResponse($postResult, function () use ($postResult) {
+        return $this->buildResponse($response, function ($body) {
             return [
-                'id' => $postResult->data->id,
+                'id' => $body->data->id,
             ];
         });
     }
 
     public function getAccountMetrics(): SocialProviderResponse
     {
-        $response = $this->connection->get('users/me', ['user.fields' => 'public_metrics']);
+        if ($response = $this->prepareRequest()) {
+            return $response;
+        }
 
-        return $this->buildResponse($response, function () use ($response) {
+        $response = $this->api()->get('users/me', ['user.fields' => 'public_metrics']);
+
+        return $this->buildResponse($response, function ($body) {
             return [
-                'followers_count' => $response->data->public_metrics->followers_count,
-                'following_count' => $response->data->public_metrics->following_count,
-                'tweet_count' => $response->data->public_metrics->tweet_count,
-                'listed_count' => $response->data->public_metrics->listed_count,
+                'followers_count' => $body->data->public_metrics->followers_count,
+                'following_count' => $body->data->public_metrics->following_count,
+                'tweet_count' => $body->data->public_metrics->tweet_count,
+                'listed_count' => $body->data->public_metrics->listed_count,
             ];
         });
     }
@@ -491,16 +511,20 @@ trait ManagesResources
         ?string $endTime = null
     ): SocialProviderResponse
     {
+        if ($response = $this->prepareRequest()) {
+            return $response;
+        }
+
         $params = $this->twitterTimelineParams($paginationToken, $startTime, $endTime, $withNonPublicMetrics);
+        $response = $this->api()->get("users/$userId/tweets", $params);
 
-        $response = $this->connection->get("users/$userId/tweets", $params);
-        $this->removeUnavailableHistoricalMetricErrors($response, $userId);
+        return $this->buildResponse($response, function ($body) use ($userId) {
+            $this->removeUnavailableHistoricalMetricErrors($body, $userId);
 
-        return $this->buildResponse($response, function () use ($response) {
             return [
-                'data' => $response->data ?? [],
-                'includes' => $response->includes ?? null,
-                'meta' => $response->meta ?? null,
+                'data' => $body->data ?? [],
+                'includes' => $body->includes ?? null,
+                'meta' => $body->meta ?? null,
             ];
         });
     }
@@ -544,16 +568,20 @@ trait ManagesResources
             throw new \InvalidArgumentException('X media lookups require 1–100 post IDs');
         }
 
-        $response = $this->connection->get('tweets', [
+        if ($response = $this->prepareRequest()) {
+            return $response;
+        }
+
+        $response = $this->api()->get('tweets', [
             'ids' => implode(',', array_unique($postIds)),
             'tweet.fields' => 'article,attachments',
             'expansions' => 'article.cover_media,attachments.media_keys',
             'media.fields' => 'type,url,preview_image_url',
         ]);
 
-        return $this->buildResponse($response, fn () => [
-            'data' => $response->data ?? [],
-            'includes' => $response->includes ?? null,
+        return $this->buildResponse($response, fn ($body) => [
+            'data' => $body->data ?? [],
+            'includes' => $body->includes ?? null,
         ]);
     }
 
@@ -562,6 +590,10 @@ trait ManagesResources
     // excluding the account's own tweets and retweets.
     public function getReplies(string $username, array $params = []): SocialProviderResponse
     {
+        if ($response = $this->prepareRequest()) {
+            return $response;
+        }
+
         $query = [
             'query' => "(to:$username OR @$username) -from:$username -is:retweet",
             'tweet.fields' => 'created_at,text,referenced_tweets,in_reply_to_user_id,conversation_id',
@@ -578,24 +610,24 @@ trait ManagesResources
             $query['next_token'] = $nextToken;
         }
 
-        $response = $this->connection->get('tweets/search/recent', $query);
+        $response = $this->api()->get('tweets/search/recent', $query);
 
-        return $this->buildResponse($response, function () use ($response) {
+        return $this->buildResponse($response, function ($body) {
             return [
-                'data' => $response->data ?? [],
-                'includes' => $response->includes ?? null,
-                'meta' => $response->meta ?? null,
+                'data' => $body->data ?? [],
+                'includes' => $body->includes ?? null,
+                'meta' => $body->meta ?? null,
             ];
         });
     }
 
     public function deletePost(string $id, array $params = []): SocialProviderResponse
     {
-        $this->connection->setApiVersion('2');
+        if ($response = $this->prepareRequest()) {
+            return $response;
+        }
 
-        $response = $this->connection->delete("tweets/$id");
-
-        return $this->buildResponse($response);
+        return $this->buildResponse($this->api()->delete("tweets/$id"));
     }
 
     private function removeUnavailableHistoricalMetricErrors(object $response, string $userId): void

@@ -38,7 +38,10 @@ namespace Inovector\Mixpost\SocialProviders\Twitter\Models {
 }
 namespace {
     require '/var/www/html/vendor/autoload.php';
-    use Abraham\TwitterOAuth\TwitterOAuth;
+    use GuzzleHttp\Exception\RequestException;
+    use GuzzleHttp\Psr7\Request as PsrRequest;
+    use Illuminate\Http\Client\Request;
+    use Inovector\XOAuth\Exception\TransportException;
     use Inovector\Mixpost\Models\{Account, ImportedPost};
     use Inovector\Mixpost\SocialProviders\Twitter\Jobs\ImportTwitterPostsJob;
     use Inovector\Mixpost\SocialProviders\Twitter\TwitterProvider;
@@ -46,7 +49,7 @@ namespace {
     use Inovector\Mixpost\Support\SocialProviderResponse;
     use Inovector\Mixpost\Enums\SocialProviderResponseStatus;
     use Illuminate\Contracts\Queue\ShouldQueue;
-    use Illuminate\Support\Facades\{Facade, Log};
+    use Illuminate\Support\Facades\{Facade, Http, Log};
     use Illuminate\Container\Container;
 
     $app = new Container;
@@ -55,21 +58,28 @@ namespace {
     $app->instance('log', new class { public function warning($message, $context = []): void {} });
     set_exception_handler(function (Throwable $error): void { fwrite(STDERR, (string) $error); exit(1); });
 
-    class CostConnection extends TwitterOAuth {
+    class CostConnection {
         public array $calls = [];
         public array $fixtures = [];
-        public function __construct() {}
-        public function get(string $path, array $parameters = []) {
-            $this->calls[] = [$path, $parameters];
+        public function respond(Request $request) {
+            if (! $request->hasHeader('Authorization', 'Bearer fixture-oauth2-token')) {
+                throw new LogicException('Expected the X OAuth 2.0 bearer token');
+            }
+            $url = parse_url($request->url());
+            parse_str($url['query'] ?? '', $parameters);
+            $this->calls[] = [substr($url['path'], 3), $parameters];
             $result = array_shift($this->fixtures) ?? (object) ['data' => []];
-            if ($result instanceof Throwable) throw $result;
-            return $result;
+            if ($result instanceof Throwable) {
+                throw $result;
+            }
+            return Http::response((array) $result, isset($result->error) ? 503 : 200);
         }
     }
     class CostProvider extends TwitterProvider {
+        public CostConnection $connection;
         public function buildResponse($response, ?Closure $okResult = null): SocialProviderResponse {
-            return new SocialProviderResponse(isset($response->error) ? SocialProviderResponseStatus::ERROR : SocialProviderResponseStatus::OK,
-                $okResult && ! isset($response->error) ? $okResult() : []);
+            return new SocialProviderResponse($response->isSuccessful() ? SocialProviderResponseStatus::OK : SocialProviderResponseStatus::ERROR,
+                $okResult && $response->isSuccessful() ? $okResult($response->object()) : []);
         }
         public function timelineParams(): array { return $this->twitterTimelineParams('next', '2026-10-01T00:00:00Z', '2026-10-20T00:00:00Z', false); }
     }
@@ -82,8 +92,13 @@ namespace {
         }
         protected function dispatchOrAddToBatch(ShouldQueue $job): void { $this->next = $job; }
     }
-    $provider = (new ReflectionClass(CostProvider::class))->newInstanceWithoutConstructor();
-    $provider->connection = new CostConnection;
+    $connection = new CostConnection;
+    Http::swap(new Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    Http::fake($connection->respond(...));
+    $provider = new CostProvider(Illuminate\Http\Request::create('/'), '', '', '', []);
+    $provider->useAccessToken(['access_token' => 'fixture-oauth2-token']);
+    $provider->connection = $connection;
     $job = (new ReflectionClass(CostJob::class))->newInstanceWithoutConstructor();
     $job->account = new Account; $job->account->id = 8; $job->account->workspace_id = 12;
     $job->account->provider_id = 'account'; $job->options = ['timeline_start_time' => '2026-10-01T00:00:00Z', 'timeline_end_time' => '2026-10-20T00:00:00Z'];
@@ -123,7 +138,9 @@ namespace {
     check(row('repair')->content_type === 'unknown' && count(TwitterPostInsight::$rows) === 6, 'metadata failure still stores content and metrics for later recovery');
     $provider->connection->fixtures = [mediaResponse(['repair-key' => 'photo'])]; $job->page([item('repair', 'repair-key')]);
     check(row('repair')->content_type === 'photo' && row('repair')->thumbnail !== '', 'a later refresh repairs missing media metadata');
-    $provider->connection->fixtures = [new Abraham\TwitterOAuth\TwitterOAuthException('transport')]; $job->page([item('transport', 'transport-key')]);
+    $request = new PsrRequest('GET', 'https://api.x.com/2/tweets');
+    $provider->connection->fixtures = [new TransportException($request, new RequestException('transport', $request))];
+    $job->page([item('transport', 'transport-key')]);
     check(row('transport')->text === 'full long-form body' && count(TwitterPostInsight::$rows) === 6, 'transport failure does not discard metrics or content');
     ImportedPost::$rows['other'] = (object) ['workspace_id' => 99, 'account_id' => 88, 'provider_post_id' => 'scoped', 'thumbnail' => 'private.jpg', 'content_type' => 'photo'];
     $provider->connection->fixtures = [mediaResponse(['scoped-key' => 'photo'])]; $job->page([item('scoped', 'scoped-key')]);

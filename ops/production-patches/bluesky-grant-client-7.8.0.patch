@@ -1,8 +1,6 @@
-diff --git a/src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php b/src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php
-index 404fdfd..b775ed1 100644
 --- a/src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php
 +++ b/src/SocialProviders/Bluesky/Concerns/ManagesOAuth.php
-@@ -11,6 +11,7 @@ use Inovector\Mixpost\Concerns\UsesCacheKey;
+@@ -12,6 +12,7 @@
  use Inovector\Mixpost\Enums\SocialProviderResponseStatus;
  use Inovector\Mixpost\Exceptions\OAuthInvalidGrant;
  use Inovector\Mixpost\Mixpost;
@@ -10,7 +8,7 @@ index 404fdfd..b775ed1 100644
  use Inovector\Mixpost\Support\SocialProviderResponse;
 
  trait ManagesOAuth
-@@ -63,6 +64,7 @@ trait ManagesOAuth
+@@ -64,6 +65,7 @@
                  'expires_in' => Carbon::now('UTC')->addSeconds($response['expires_in'])->timestamp,
                  'refresh_token' => $response['refresh_token'],
                  'dpop_key' => $dPoPKey,
@@ -18,7 +16,7 @@ index 404fdfd..b775ed1 100644
              ];
          } catch (OAuthInvalidGrant) {
              return [
-@@ -81,12 +83,13 @@ trait ManagesOAuth
+@@ -82,12 +84,13 @@
 
      public function refreshToken(?string $refreshToken = null): SocialProviderResponse
      {

@@ -7,7 +7,6 @@ if (! app()->environment('testing') || ! str_starts_with(config('database.connec
     throw new RuntimeException('Isolated restored database required');
 }
 set_exception_handler(function (Throwable $e) { fwrite(STDERR, (string) $e); exit(1); });
-use Abraham\TwitterOAuth\TwitterOAuth;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\{DB, Event, Bus, Notification, Http, Storage};
 use Inovector\Mixpost\Models\{Post, Account, Workspace, Media};
@@ -19,37 +18,39 @@ use Inovector\Mixpost\Notifications\PostPublishingFailedNotification;
 use Inovector\Mixpost\Support\SocialProviderResponse;
 use Inovector\Mixpost\SocialProviders\Twitter\TwitterProvider;
 use Inovector\Mixpost\Contracts\SocialProvider;
+use Inovector\XOAuth\Media\MediaCategory;
 Event::fake(); Bus::fake(); Notification::fake(); Http::preventStrayRequests();
-class PipelineXTransport extends TwitterOAuth {
+class PipelineXTransport {
     public int $uploads = 0;
     public int $creates = 0;
-    public int $code = 200;
     public array $statuses = [];
     public bool $requiresProcessing = true;
-    public function __construct() {}
-    public function getLastHttpCode(): int { return $this->code; }
-    public function upload(string $path, array $parameters = [], array $options = []) {
-        $this->uploads++; $this->code = 200;
+
+    public function upload(): array {
+        $this->uploads++;
         $response = ['media_id_string' => '9223372036854775999'];
         if ($this->requiresProcessing) {
             $response['processing_info'] = ['state' => 'pending', 'check_after_secs' => 1];
         }
 
-        return json_decode(json_encode($response, JSON_THROW_ON_ERROR));
+        return [200, (object) $response];
     }
-    public function mediaStatus(string $media_id) {
-        if ($media_id !== '9223372036854775999') { throw new RuntimeException('Media ID changed'); }
-        $this->code = 200; return array_shift($this->statuses) ?? (object) [];
-    }
-    public function post(string $path, array $parameters = [], array $options = []) {
-        if ($path !== 'tweets' || $parameters['media']['media_ids'] !== ['9223372036854775999']) { throw new RuntimeException('Unexpected publication'); }
-        $this->creates++; $this->code = 201; return (object) ['data' => (object) ['id' => 'fixture-x-published']];
+
+    public function poll(string $mediaId): array {
+        if ($mediaId !== '9223372036854775999') {
+            throw new RuntimeException('Media ID changed');
+        }
+        return [200, array_shift($this->statuses) ?? (object) []];
     }
 }
 class PipelineXProvider extends TwitterProvider {
+    public PipelineXTransport $transport;
     public static function getTier(): string { return 'basic'; }
-    public function buildResponse($response, ?Closure $okResult = null): SocialProviderResponse {
-        return new SocialProviderResponse(SocialProviderResponseStatus::OK, $okResult ? $okResult() : []);
+    protected function sendTwitterMedia(string $path, string $mimeType, MediaCategory $category, bool $external = false): array {
+        return $this->transport->upload();
+    }
+    protected function readTwitterMediaStatus(string $mediaId): array {
+        return $this->transport->poll($mediaId);
     }
 }
 class PipelineXAction extends AccountPublishPost {
@@ -62,7 +63,19 @@ $account = Account::withoutGlobalScopes()->where('provider', 'twitter')->firstOr
 WorkspaceManager::setCurrent(Workspace::findOrFail($account->workspace_id));
 $transport = new PipelineXTransport;
 function pipelineAction(PipelineXTransport $transport): PipelineXAction {
-    $provider = new PipelineXProvider(Illuminate\Http\Request::create('/'), '', '', '', []); $provider->connection = $transport;
+    Http::swap(new Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    Http::fake(['https://api.x.com/2/tweets' => static function (Illuminate\Http\Client\Request $request) use ($transport) {
+        if ($request->method() !== 'POST' || ! $request->hasHeader('Authorization', 'Bearer fixture-oauth2-token')
+            || $request->data()['media']['media_ids'] !== ['9223372036854775999']) {
+            throw new RuntimeException('Unexpected publication');
+        }
+        $transport->creates++;
+        return Http::response(['data' => ['id' => 'fixture-x-published']], 201);
+    }]);
+    $provider = new PipelineXProvider(Illuminate\Http\Request::create('/'), '', '', '', []);
+    $provider->transport = $transport;
+    $provider->useAccessToken(['access_token' => 'fixture-oauth2-token']);
     return new PipelineXAction($provider);
 }
 DB::beginTransaction();
