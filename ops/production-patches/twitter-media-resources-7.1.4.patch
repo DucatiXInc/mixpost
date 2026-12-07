@@ -1,6 +1,6 @@
 --- a/src/SocialProviders/Twitter/Concerns/ManagesResources.php
 +++ b/src/SocialProviders/Twitter/Concerns/ManagesResources.php
-@@ -389,8 +389,6 @@
+@@ -537,8 +537,6 @@
          // truncated at 280 characters and ends in a t.co link.
          $params = [
              'tweet.fields' => "article,note_tweet,$metricFields,created_at,in_reply_to_user_id,attachments",
@@ -9,7 +9,7 @@
              'exclude' => 'retweets,replies',
              'max_results' => 100,
          ];
-@@ -408,6 +406,27 @@
+@@ -556,6 +554,31 @@
          }
  
          return $params;
@@ -23,16 +23,20 @@
 +            throw new \InvalidArgumentException('X media lookups require 1–100 post IDs');
 +        }
 +
-+        $response = $this->connection->get('tweets', [
++        if ($response = $this->prepareRequest()) {
++            return $response;
++        }
++
++        $response = $this->api()->get('tweets', [
 +            'ids' => implode(',', array_unique($postIds)),
 +            'tweet.fields' => 'article,attachments',
 +            'expansions' => 'article.cover_media,attachments.media_keys',
 +            'media.fields' => 'type,url,preview_image_url',
 +        ]);
 +
-+        return $this->buildResponse($response, fn () => [
-+            'data' => $response->data ?? [],
-+            'includes' => $response->includes ?? null,
++        return $this->buildResponse($response, fn ($body) => [
++            'data' => $body->data ?? [],
++            'includes' => $body->includes ?? null,
 +        ]);
      }
  

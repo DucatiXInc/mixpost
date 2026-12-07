@@ -149,7 +149,6 @@ trait ManagesInstagramResources
         $data = [
             'access_token' => $this->getAccessToken()['access_token'],
             'caption' => $text,
-            'alt_text' => $mediaItem->alt_text,
             ...$this->collaboratorsParameter($collaborators),
         ];
 
@@ -160,6 +159,9 @@ trait ManagesInstagramResources
 
         if ($mediaItem->isImage()) {
             $data['image_url'] = $mediaItem->getUrl();
+            if ($mediaItem->alt_text) {
+                $data['alt_text'] = $mediaItem->alt_text;
+            }
         }
 
         $response = $this->createInstagramMediaContainer($data, $mediaItem->isImage() ? 30 : 100);
@@ -188,7 +190,6 @@ trait ManagesInstagramResources
             'caption' => $text,
             'media_type' => 'REELS',
             'video_url' => $videoUrl,
-            'alt_text' => $mediaItem->alt_text,
             ...$this->collaboratorsParameter($collaborators),
         ];
 
@@ -247,8 +248,10 @@ trait ManagesInstagramResources
             ];
 
             if ($mediaItem->isImage()) {
-                $data['alt_text'] = $mediaItem->alt_text;
                 $data['image_url'] = $mediaItem->getUrl();
+                if ($mediaItem->alt_text) {
+                    $data['alt_text'] = $mediaItem->alt_text;
+                }
             }
 
             if ($mediaItem->isVideo()) {

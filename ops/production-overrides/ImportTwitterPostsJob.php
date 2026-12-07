@@ -135,7 +135,7 @@ class ImportTwitterPostsJob extends SocialProviderJob
                     continue;
                 }
                 $map = array_replace($map, $this->buildMediaMap($response->context()['includes'] ?? null));
-            } catch (\Illuminate\Http\Client\ConnectionException|\Abraham\TwitterOAuth\TwitterOAuthException $error) {
+            } catch (\Illuminate\Http\Client\ConnectionException|\Inovector\XOAuth\Exception\TransportException $error) {
                 // Missing metadata is retried on the next scheduled refresh;
                 // it must not discard metrics or erase an existing thumbnail.
                 Log::warning('mixpost.twitter_media_metadata_connection_failed', [

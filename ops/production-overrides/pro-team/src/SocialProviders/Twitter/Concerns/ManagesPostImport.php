@@ -6,18 +6,28 @@ trait ManagesPostImport
 {
     public function fetchPost(string $providerPostId): ?array
     {
-        $response = $this->connection->get("tweets/$providerPostId", [
+        if ($this->prepareRequest()) {
+            return null;
+        }
+
+        $response = $this->api()->get("tweets/$providerPostId", [
             'tweet.fields' => 'text,attachments,author_id,created_at,public_metrics',
             'expansions' => 'attachments.media_keys',
             'media.fields' => 'type,url,preview_image_url',
         ]);
 
-        if (! isset($response->data)) {
+        if (! $response->isSuccessful()) {
             return null;
         }
 
-        $tweet = $response->data;
-        $media = $this->resolveFetchedMedia($response->includes ?? null, $tweet);
+        $body = $response->object();
+
+        if (! isset($body->data)) {
+            return null;
+        }
+
+        $tweet = $body->data;
+        $media = $this->resolveFetchedMedia($body->includes ?? null, $tweet);
 
         return [
             'text' => $tweet->text ?? '',

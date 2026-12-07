@@ -9,6 +9,7 @@ use Illuminate\Container\Container;
 use Inovector\Mixpost\Models\Media;
 use Inovector\Mixpost\Enums\SocialProviderResponseStatus as Status;
 use Inovector\Mixpost\Support\{PublishCheckpoint, SocialProviderResponse, TemporaryDirectory};
+use Inovector\XOAuth\Media\MediaCategory;
 
 Facade::setFacadeApplication(new Container);
 Log::swap(new Psr\Log\NullLogger);
@@ -22,33 +23,35 @@ class XRecoveryMedia extends Media {
 class XRecoveryTransport {
     public int $uploads = 0;
     public int $creates = 0;
-    public int $code = 200;
     public array $statuses = [];
     public array $polledIds = [];
     public object $finalized;
     public ?Closure $beforeUpload = null;
     public function __construct() { $this->finalized = json_decode('{"media_id_string":"9223372036854775999","processing_info":{"state":"pending","check_after_secs":1}}'); }
-    public function setApiVersion($version): void {}
-    public function setChunkSize($size): void {}
-    public function getLastHttpCode(): int { return $this->code; }
-    public function upload(...$args): object {
+    public function upload(...$args): array {
         $this->uploads++;
         $this->beforeUpload?->__invoke(...$args);
-        $this->code = 200;
-        return $this->finalized;
+        return [200, $this->finalized];
     }
-    public function mediaStatus(string $id): mixed {
+    public function mediaStatus(string $id): array {
         $this->polledIds[] = $id;
-        [$this->code, $result] = array_shift($this->statuses);
-        if ($result instanceof Exception) { throw $result; }
-        return $result;
+        [$code, $result] = array_shift($this->statuses);
+        return [$code, $result instanceof Exception ? ['message' => $result->getMessage()] : $result];
     }
 }
 class XRecoveryProvider {
     use Inovector\Mixpost\SocialProviders\Twitter\Concerns\ManagesResources;
     public array $values = ['account_id' => 101];
     public function __construct(public XRecoveryTransport $connection) {}
-    public function getTier(): string { return 'basic'; }
+    protected function prepareRequest(): ?SocialProviderResponse { return null; }
+    protected function sendTwitterMedia(string $path, string $mimeType, MediaCategory $category, bool $external = false): array {
+        return $this->connection->upload('media/upload', [
+            'media' => $path, 'media_type' => $mimeType, 'media_category' => $category->value,
+        ]);
+    }
+    protected function readTwitterMediaStatus(string $mediaId): array {
+        return $this->connection->mediaStatus($mediaId);
+    }
     public function response($status, $context): SocialProviderResponse { return new SocialProviderResponse($status, $context); }
     protected function storePostWithApiV2(string $text, array $mediaResult, array $params): SocialProviderResponse {
         $this->connection->creates++;
@@ -177,7 +180,7 @@ try {
     xCheck($response->isOk() && $storage->reads === 1 && $transport->creates === 1
         && $uploaded[0] === 'media/upload' && $uploaded[2] === $storage->bytes
         && $uploaded[1]['media_category'] === 'tweet_image' && $uploaded[1]['media_type'] === 'image/jpeg'
-        && $uploaded[1]['total_bytes'] === $media->size && glob($stage.'/*') === [],
+        && strlen($uploaded[2]) === $media->size && glob($stage.'/*') === [],
         'cloud image uses its configured disk, uploads exact original bytes and cleans the temporary copy');
 
     $storage->unavailable = true;
