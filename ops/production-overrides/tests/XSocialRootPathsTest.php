@@ -7,10 +7,13 @@ use Illuminate\Http\Request;
 use Inovector\Mixpost\Http\Base\Middleware\HandleInertiaRequests;
 use Inovector\Mixpost\OAuth\OAuthUrls;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tighten\Ziggy\Ziggy;
 
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
+// Let uncaught test failures return a nonzero status from this CLI script.
+restore_exception_handler();
 $router = $app['router'];
 $base = 'https://social.ducatix.com';
 
@@ -52,6 +55,9 @@ foreach ([
     check($route->getName() === $name, "$method $path uses $name");
 }
 
+check(route('mixpost.home') === $base, 'Laravel resolves the canonical home route');
+$browserRoutes = (new Ziggy)->toArray()['routes'];
+check(($browserRoutes['mixpost.home']['uri'] ?? null) === '/', 'Ziggy exports the canonical home route used by the sign-in page');
 check(route('mixpost.sso.callback') === $base.'/mixpost/auth/sso/callback', 'Google uses the registered return URL');
 $google = $router->getRoutes()->getByName('mixpost.sso.callback');
 check(in_array(HandleInertiaRequests::class, $google->gatherMiddleware(), true), 'Google keeps its web middleware');

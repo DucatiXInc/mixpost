@@ -17,7 +17,7 @@ The release validator checks the registered auth sources and the byte-for-byte
 frontend rebuild. Deploy the reviewed `web.php` mount with the candidate.
 With `APP_NAME="X Social"` and Mixpost at the root (no `MIXPOST_CORE_PATH`),
 `/` renders the sign-in landing for signed-out visitors (route
-`peachy.xsocial.home`) instead of redirecting to `/login`; signed-in users pass
+`mixpost.home`) instead of redirecting to `/login`; signed-in users pass
 Mixpost's `Authenticate` middleware and land on their workspace as before. Under
 a `MIXPOST_CORE_PATH`, the root still redirects to the named sign-in route, and
 the mounted Peachy landing page is available under the previous app-name

@@ -22,8 +22,8 @@ if (Util::corePath()) {
     // The root shows the X Social landing (the sign-in page) to signed-out
     // visitors instead of redirecting them to /login. Signed-in users go
     // through Mixpost's own Authenticate middleware to their workspace, as
-    // mixpost.home did. Registered after the package routes, so it replaces
-    // mixpost.home for GET / while route('mixpost.home') still resolves to /.
+    // mixpost.home did. This replaces the package's GET / route, so keep its
+    // name for Laravel redirects and the browser's Ziggy route table.
     Route::get('/', static function (Request $request) {
         if (! Auth::check()) {
             return app(AuthenticatedController::class)->create();
@@ -34,7 +34,7 @@ if (Util::corePath()) {
             ->through([Authenticate::class])
             ->then(static fn () => app(HomeController::class)());
     })->middleware(['web', Bootstrap::class, Localization::class, HandleInertiaRequests::class])
-        ->name('peachy.xsocial.home');
+        ->name('mixpost.home');
 
     // Only redirect legacy browser links which still have a named destination.
     // The registered callback and API routes keep their own, more specific paths.
