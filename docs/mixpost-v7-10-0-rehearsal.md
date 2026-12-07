@@ -74,9 +74,9 @@ X token exchange can replace a live OAuth 2.0 grant for the same X user and
 app even when the Mixpost database is an isolated restore. A live canary
 needs explicit scope and a secure place to retain the new pair.
 
-The live exchange gate passed for one account. The remaining seven exchanges,
-production cutover, production storage verification and authenticated production
-browser acceptance are pending.
+The live exchange gate passed for one account before cutover. See the
+[production release record](current-production-release.md#december-7-mixpost-pro-7100-and-x-oauth-20)
+for the eight-account exchange and final acceptance.
 
 ## Approved customization decisions
 
