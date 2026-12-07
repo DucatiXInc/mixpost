@@ -4,6 +4,8 @@
 use App\Http\Controllers\XSocialAppleSignIn;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
+use Inertia\Response as InertiaResponse;
+use Inovector\Mixpost\Http\Base\Controllers\Main\IntegrationsController;
 use Inovector\Mixpost\Http\Base\Middleware\HandleInertiaRequests;
 use Inovector\Mixpost\OAuth\OAuthUrls;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -67,6 +69,7 @@ check($apple->gatherMiddleware() === [], 'Apple form_post runs without a web ses
 check(OAuthUrls::issuer() === $base.'/mixpost', 'OAuth preserves the existing issuer');
 check(OAuthUrls::mcpResource() === $base.'/mixpost/mcp', 'OAuth preserves the existing MCP resource');
 check(OAuthUrls::apiResource() === $base.'/mixpost/api', 'OAuth preserves the existing API resource');
+check((new IntegrationsController)->show('mcp') instanceof InertiaResponse, 'MCP integration page renders with the registered API base URL');
 
 foreach ([
     ['HEAD', '/mixpost', '/'],
