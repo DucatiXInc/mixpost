@@ -41,6 +41,37 @@ X account and service rows. Before any rollback after reopening, reconcile
 later queue work and database changes. Preserve the previous exact image,
 matching binds and passing gate with the recovery checkpoint.
 
+## December 7 X Social Google sign-in fix
+
+Mixpost Pro Team 7.8.0 reopened at **12:26 p.m. PST on December 7, 2026**.
+The X Social landing now registers the root URL as `mixpost.home` again.
+This restores the route the sign-in page uses to render and the Google
+callback uses to send users to their workspace.
+
+| Item | Verified value |
+| --- | --- |
+| Frozen image | `peachy/mixpost-pro:7.8.0-95eed81-202612072018` |
+| Immutable image ID | `sha256:da6e42bd874da548091f1a3bc106fa197130457ac39052e6006d135f74cdcf3a` |
+| Runtime source | `95eed81723225bf61d59c68ecb0c0627869bc2fa` |
+| Source PR | [PR #58](https://github.com/DucatiXInc/mixpost/pull/58) |
+| Hosted CI | [Release guard](https://github.com/DucatiXInc/mixpost/actions/runs/47909526075), [asset build](https://github.com/DucatiXInc/mixpost/actions/runs/47909525932), and [test matrix](https://github.com/DucatiXInc/mixpost/actions/runs/47909526069) passed. |
+| Rollback image | `peachy/mixpost-pro:7.8.0-61a217e-inbox-next-check` |
+| Checkpoint and evidence | `/root/mixpost/backups/xsocial-google-20261207T201834Z-95eed81/` |
+
+At **12:28 p.m. PST**, a fresh Google sign-in passed in Chrome. Signing out
+returned the browser to `/login`. From there, **Continue with Google** opened
+the Google account chooser. Selecting the Ducati X Google account loaded the
+authenticated workspace dashboard at `/<workspace-id>/dashboard`. The browser
+evidence is recorded in `evidence/fresh-google-browser.json` under the checkpoint.
+
+The exact image passed 230 frozen release checks. The restored-database
+rehearsal completed a signed OIDC login and loaded the authenticated dashboard.
+The app-only cutover preserved both Compose layers, all 53 mounts, the MySQL
+and Redis containers, and the database schema. The final checker verified
+341 served assets, both live storage probes, and a full restore of the
+96-table rollback checkpoint. The checkpoint wrapper recorded
+`state: accepted` at **12:35 p.m. PST**.
+
 ## December 6 daily X Inbox sync display
 
 Mixpost Pro Team 7.8.0 reopened at **11:48 a.m. PST on December 6, 2026**.
