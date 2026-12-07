@@ -29,5 +29,5 @@ it('preserves the production health registration and home route overrides', func
         ->toContain(": view('home'));")
         ->toContain("return app(AuthenticatedController::class)->create();")
         ->toContain("->through([Authenticate::class])")
-        ->toContain("->name('peachy.xsocial.home');");
+        ->toContain("->name('mixpost.home');");
 });
