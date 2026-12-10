@@ -51,6 +51,7 @@ foreach ([
     ['GET', '/.well-known/oauth-protected-resource/mixpost/mcp', 'mixpost.oauth.metadata.protectedResource'],
     ['GET', '/bluesky/oauth/client-metadata.json', 'mixpost.blueskyOauth.clientMeta'],
     ['GET', '/api/health', 'peachy.health'],
+    ['GET', '/sitemap.xml', 'peachy.xsocial.sitemap'],
     ['GET', '/pages/terms', 'mixpost.pages.show'],
 ] as [$method, $path, $name]) {
     $route = $router->getRoutes()->match(Request::create($base.$path, $method));
@@ -58,6 +59,11 @@ foreach ([
 }
 
 check(route('mixpost.home') === $base, 'Laravel resolves the canonical home route');
+$sitemapRequest = Request::create($base.'/sitemap.xml');
+$app->instance('request', $sitemapRequest);
+$sitemap = $router->getRoutes()->match($sitemapRequest)->run();
+check($sitemap->getStatusCode() === 200 && str_starts_with((string) $sitemap->headers->get('Content-Type'), 'application/xml'), 'Sitemap is served as XML');
+check(str_contains((string) $sitemap->getContent(), '<loc>'.$base.'/</loc>'), 'Sitemap lists only the canonical landing URL');
 $browserRoutes = (new Ziggy)->toArray()['routes'];
 check(($browserRoutes['mixpost.home']['uri'] ?? null) === '/', 'Ziggy exports the canonical home route used by the sign-in page');
 check(route('mixpost.sso.callback') === $base.'/mixpost/auth/sso/callback', 'Google uses the registered return URL');
