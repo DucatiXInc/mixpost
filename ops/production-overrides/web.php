@@ -36,6 +36,17 @@ if (Util::corePath()) {
     })->middleware(['web', Bootstrap::class, Localization::class, HandleInertiaRequests::class])
         ->name('mixpost.home');
 
+    // Search Console sitemap: the signed-out landing at / is the only public page.
+    // The URL it lists matches the landing's canonical tag (app.blade.php).
+    Route::get('sitemap.xml', static fn () => response(
+        '<?xml version="1.0" encoding="UTF-8"?>'."\n"
+        .'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        .'<url><loc>'.e(rtrim((string) config('app.url'), '/').'/').'</loc></url>'
+        .'</urlset>'."\n",
+        200,
+        ['Content-Type' => 'application/xml; charset=UTF-8', 'Cache-Control' => 'public, max-age=3600']
+    ))->name('peachy.xsocial.sitemap');
+
     // Only redirect legacy browser links which still have a named destination.
     // The registered callback and API routes keep their own, more specific paths.
     Route::get('mixpost/{legacyPath?}', static function (Request $request) {
