@@ -50,9 +50,10 @@ $p->states=[['status_code'=>'IN_PROGRESS'],['status_code'=>'FINISHED']];
 $r=$p->publishContainer('container-ready');
 checkInstagram($r->isPending() && $p->checks === 1 && count(Http::recorded()) === 0,
     'An in-progress container releases the worker after one check');
-checkInstagram($r->context()['state']['container_id'] === 'container-ready' && $r->retryAfter() > 0,
+$checkpoint = $r->context()['resume']['state'];
+checkInstagram($checkpoint['container_id'] === 'container-ready' && $r->retryAfter() > 0,
     'Pending work persists the same container and a bounded delay');
-$r=$p->publishContainer($r->context()['state']['container_id'], 1);
+$r=$p->publishContainer($checkpoint['container_id'], 1);
 checkInstagram($r->id()==='published-fixture' && count(Http::recorded())===1,'Ready container publishes once');
 checkInstagram(Http::recorded()[0][0]['creation_id']==='container-ready','Publish uses checked container');
 Http::swap(new Illuminate\Http\Client\Factory);
