@@ -1,0 +1,558 @@
+--- a/config/mixpost.php
++++ b/config/mixpost.php
+@@ -28,4 +28,7 @@
+      */
+     'callback_path' => env('MIXPOST_CALLBACK_PATH'),
++
++    // Keep API and MCP clients on their existing URLs when moving the dashboard.
++    'integration_path' => env('MIXPOST_INTEGRATION_PATH'),
+
+     /*
+--- a/resources/js/Components/Inbox/ConversationComposer.vue
++++ b/resources/js/Components/Inbox/ConversationComposer.vue
+@@ -56,5 +56,9 @@
+ )
+
+-const canSend = computed(() => !props.sending && hasTarget.value && text.value.trim())
++const canSend = computed(() => !props.sending && showEditor.value && hasTarget.value && text.value.trim())
++
++const showEditor = computed(() => Boolean(targetMessage.value) || !props.messages.some(
++  message => message.data?.peachy_instagram_availability?.state === 'unavailable'
++))
+
+ watch(
+@@ -142,5 +146,9 @@
+     <p v-else class="mb-s text-xs text-fg-neutral-secondary">{{ $t('inbox.choose_comment') }}</p>
+
++    <p v-if="!showEditor" class="text-sm text-fg-neutral-secondary" role="status">
++      No available comments to reply to. Saved history is still shown above.
++    </p>
+     <ReplyEditor
++      v-if="showEditor"
+       ref="editor"
+       v-model="text"
+--- a/resources/js/Components/Inbox/MessageCard.vue
++++ b/resources/js/Components/Inbox/MessageCard.vue
+@@ -33,4 +33,7 @@
+
+ const isOutbound = computed(() => props.message.direction === 'OUTBOUND')
++const unavailable = computed(
++  () => props.message.data?.peachy_instagram_availability?.state === 'unavailable'
++)
+
+ // A reply on its way out (or that failed to go out) before the server stored it.
+@@ -191,4 +194,7 @@
+       </p>
+
++      <p v-if="unavailable" class="mt-xs text-xs text-fg-neutral-secondary" role="status">
++        No longer available on Instagram. Saved here for your records.
++      </p>
+       <div v-if="isFailed" class="mt-xxs flex items-center gap-m">
+         <PureButton
+@@ -208,5 +214,5 @@
+       </div>
+
+-      <div v-if="!isOutbound" class="mt-xxs flex items-center gap-m">
++      <div v-if="!isOutbound && !unavailable" class="mt-xxs flex items-center gap-m">
+         <PureButton
+           type="button"
+--- a/resources/js/Components/Post/PostDeletionConfirmationModal.vue
++++ b/resources/js/Components/Post/PostDeletionConfirmationModal.vue
+@@ -116,4 +116,13 @@
+   return extractProviderTypes(() => true)
+ })
++
++const hasInstagram = computed(() => postsLiveProviderTypes.value.has('instagram'))
++const instagramNeedsSeparateDeletion = computed(
++  () =>
++    hasInstagram.value &&
++    (props.posts.length !== 1 ||
++      postsLiveProviderTypes.value.size !== 1 ||
++      props.posts[0].accounts.filter(account => account.external_url).length !== 1)
++)
+
+ const postsUnsupportedLiveProviderTypes = computed(() => {
+@@ -149,9 +158,11 @@
+         </div>
+         <div class="my-s">
+-          <label :class="{ 'text-fg-neutral-secondary': shouldDisableSocialDeletion }">
++          <label
++            :class="{ 'text-fg-neutral-secondary': shouldDisableSocialDeletion || hasInstagram }"
++          >
+             <Radio
+               :checked="deleteMode"
+               value="app_and_social"
+-              :disabled="shouldDisableSocialDeletion"
++              :disabled="shouldDisableSocialDeletion || hasInstagram"
+               @update:checked="val => (deleteMode = val)"
+             />
+@@ -160,9 +171,14 @@
+         </div>
+         <div class="my-s">
+-          <label :class="{ 'text-fg-neutral-secondary': shouldDisableSocialDeletion }">
++          <label
++            :class="{
++              'text-fg-neutral-secondary':
++                shouldDisableSocialDeletion || instagramNeedsSeparateDeletion
++            }"
++          >
+             <Radio
+               :checked="deleteMode"
+               value="social_only"
+-              :disabled="shouldDisableSocialDeletion"
++              :disabled="shouldDisableSocialDeletion || instagramNeedsSeparateDeletion"
+               @update:checked="val => (deleteMode = val)"
+             />
+@@ -170,4 +186,8 @@
+           </label>
+         </div>
++        <p v-if="hasInstagram" class="text-sm text-fg-neutral-secondary">
++          Delete one Instagram-only post from the social platform first. Its Mixpost record stays
++          available until you remove it separately.
++        </p>
+         <div
+           v-if="
+@@ -217,8 +237,12 @@
+           () => {
+             isDeleting = true
+-            deleteHandler({ deleteMode }).then(() => {
+-              isDeleting = false
+-              deleteMode = 'app_only'
+-            })
++            deleteHandler({ deleteMode })
++              .then(() => {
++                deleteMode = 'app_only'
++              })
++              .catch(() => {})
++              .finally(() => {
++                isDeleting = false
++              })
+           }
+         "
+--- a/resources/js/Composables/useInboxBroadcast.js
++++ b/resources/js/Composables/useInboxBroadcast.js
+@@ -52,4 +52,14 @@
+   const reloadActiveThread = () => router.reload({ only: ['openConversation'] })
+
++  const updateCommentAvailability = (target, payload) => {
++    if (typeof payload.peachy_comment_unavailable !== 'boolean') return
++
++    if (payload.peachy_comment_unavailable) {
++      target.data = { ...target.data, peachy_instagram_availability: { state: 'unavailable' } }
++    } else if (target.data?.peachy_instagram_availability) {
++      delete target.data.peachy_instagram_availability
++    }
++  }
++
+   // Add to the open thread, de-duping against the optimistic copy a reply may have already pushed.
+   const appendToActiveThread = (conversation, message) => {
+@@ -74,4 +84,5 @@
+     }
+
++    updateCommentAvailability(message, message)
+     insertByPlatformTime(active.messages, message)
+     active.status = conversation.status
+@@ -172,6 +183,9 @@
+       const existing = active.messages?.find(item => item.id === message.id)
+
+-      if (existing && message.body_omitted) reloadActiveThread()
+-      else if (existing) existing.body = message.body
++      if (existing) {
++        updateCommentAvailability(existing, message)
++        if (message.body_omitted) reloadActiveThread()
++        else existing.body = message.body
++      }
+     }
+
+--- a/resources/js/Composables/useReplyTarget.js
++++ b/resources/js/Composables/useReplyTarget.js
+@@ -7,16 +7,26 @@
+ export default function useReplyTarget(messages, conversationType, canCommentOnPost) {
+   const replyTarget = ref(null)
++  const canReply = message => Boolean(message && message.direction === 'INBOUND' &&
++    message.data?.peachy_instagram_availability?.state !== 'unavailable')
+
+   const review = computed(() =>
+     conversationType.value === 'REVIEW'
+-      ? messages.value.find(message => message.direction === 'INBOUND') || null
++      ? messages.value.find(canReply) || null
+       : null
+   )
+
+-  const targetMessage = computed(() => replyTarget.value || review.value)
++  const hasUnavailableComment = computed(() => messages.value.some(
++    message => message.data?.peachy_instagram_availability?.state === 'unavailable'
++  ))
++  const latestAvailableComment = computed(() => messages.value.slice().reverse().find(canReply) || null)
++  const targetMessage = computed(() => {
++    if (canReply(replyTarget.value)) return replyTarget.value
++    if (hasUnavailableComment.value) return latestAvailableComment.value
++    return review.value
++  })
+
+-  const hasExplicitTarget = computed(() => replyTarget.value !== null)
++  const hasExplicitTarget = computed(() => canReply(replyTarget.value))
+
+-  const onPost = computed(() => targetMessage.value === null && canCommentOnPost.value)
++  const onPost = computed(() => targetMessage.value === null && !hasUnavailableComment.value && canCommentOnPost.value)
+
+   const hasTarget = computed(() => onPost.value || targetMessage.value !== null)
+@@ -42,5 +52,5 @@
+
+   const setTarget = message => {
+-    replyTarget.value = message
++    replyTarget.value = canReply(message) ? message : null
+   }
+
+--- a/resources/js/Pages/Workspace/Posts/Index.vue
++++ b/resources/js/Pages/Workspace/Posts/Index.vue
+@@ -217,5 +217,5 @@
+         }
+         if (['social_only'].includes(deleteMode)) {
+-          notify('success', $t('post.posts_deleted_from_social_platforms'))
++          notify('success', 'Deletion requested. Check each post’s activity for confirmed results.')
+         }
+         confirmationDeletion.value = false
+@@ -223,5 +223,6 @@
+         resolve()
+       },
+-      onError() {
++      onError(errors) {
++        notify('error', errors?.delete_mode || 'The posts could not be deleted. Please try again.')
+         reject()
+       }
+--- a/src/Actions/Inbox/IngestInboundMessage.php
++++ b/src/Actions/Inbox/IngestInboundMessage.php
+@@ -20,4 +20,6 @@
+ use Inovector\Mixpost\Models\Inbox\Conversation;
+ use Inovector\Mixpost\Models\Inbox\Message;
++use Inovector\Mixpost\Support\InstagramCommentAvailability;
++use Inovector\Mixpost\Support\TtbInstagramCommentSync;
+ use Inovector\Mixpost\Util;
+
+@@ -91,5 +93,5 @@
+         }
+
+-        if ($message->wasChanged('body')) {
++        if ($message->wasChanged('body') || ($message->account_id === 109 && $message->provider === 'instagram' && $message->wasChanged('data'))) {
+             InboxMessageUpdated::dispatch($message);
+         }
+@@ -299,5 +301,5 @@
+             'body' => $message['body'] ?? null,
+             'sent_by_user_id' => $message['sent_by_user_id'] ?? null,
+-            'data' => $this->mergeData($model, $message['data'] ?? null),
++            'data' => $this->mergeData($model, $message['data'] ?? null, $accountId, $provider),
+             'platform_created_at' => $message['platform_created_at'] ?? Carbon::now(),
+         ])->save();
+@@ -307,6 +309,14 @@
+
+     // The platform's copy of a message does not know about our like, so a fresh import keeps it.
+-    protected function mergeData(Message $model, ?array $data): ?array
+-    {
++    protected function mergeData(Message $model, ?array $data, int $accountId, string $provider): ?array
++    {
++        if ($accountId === TtbInstagramCommentSync::ACCOUNT && $provider === 'instagram'
++            && (int) $model->workspace_id === TtbInstagramCommentSync::WORKSPACE) {
++            $merged = array_replace($model->data ?? [], $data ?? []);
++            unset($merged[InstagramCommentAvailability::KEY]);
++
++            return $merged ?: null;
++        }
++
+         $ours = Arr::only($model->data ?? [], ['liked', 'reaction', 'like_uri', 'replies_imported']);
+
+--- a/src/Actions/Inbox/LikeMessage.php
++++ b/src/Actions/Inbox/LikeMessage.php
+@@ -7,4 +7,5 @@
+ use Inovector\Mixpost\Contracts\SupportsCommentReactions;
+ use Inovector\Mixpost\Exceptions\InboxLikeException;
++use Inovector\Mixpost\Models\Account;
+ use Inovector\Mixpost\Models\Inbox\Conversation;
+ use Inovector\Mixpost\Models\Inbox\Message;
+@@ -25,5 +26,33 @@
+     public function __invoke(Conversation $conversation, Message $message, ?string $reaction = null): Message
+     {
+-        $provider = $this->connectProvider($conversation->account);
++        if (($message->data[\Inovector\Mixpost\Support\InstagramCommentAvailability::KEY]['state'] ?? null) === 'unavailable') {
++            throw new InboxLikeException('This comment is no longer available on Instagram.');
++        }
++
++        $account = $conversation->account;
++
++        if ($account->provider === 'instagram_standalone') {
++            // The Instagram user ID is returned by both login methods. Restrict the lookup to the
++            // same workspace and require exactly one authorized match; never match by username.
++            if (! $account->workspace_id || ! $account->provider_id) {
++                throw new InboxLikeException('The Instagram account cannot be matched to a Facebook connection.');
++            }
++
++            $matches = Account::query()
++                ->where('workspace_id', $account->workspace_id)
++                ->where('provider', 'instagram')
++                ->where('provider_id', $account->provider_id)
++                ->where('authorized', true)
++                ->limit(2)
++                ->get();
++
++            if ($matches->count() !== 1) {
++                throw new InboxLikeException('Connect this Instagram account through Facebook to like comments.');
++            }
++
++            $account = $matches->first();
++        }
++
++        $provider = $this->connectProvider($account);
+
+         if (! $provider instanceof SupportsCommentReactions || ! $provider::supportsCommentReactions()) {
+--- a/src/Actions/Inbox/SendReply.php
++++ b/src/Actions/Inbox/SendReply.php
+@@ -9,4 +9,5 @@
+ use Inovector\Mixpost\Contracts\SocialProvider;
+ use Inovector\Mixpost\Contracts\SupportsEngagement;
++use Inovector\Mixpost\Enums\Inbox\ConversationType;
+ use Inovector\Mixpost\Enums\Inbox\MessageDirection;
+ use Inovector\Mixpost\Events\Inbox\InboxMessageCreated;
+@@ -14,5 +15,7 @@
+ use Inovector\Mixpost\Models\Inbox\Conversation;
+ use Inovector\Mixpost\Models\Inbox\Message;
++use Inovector\Mixpost\Support\InstagramCommentAvailability;
+ use Inovector\Mixpost\Support\SocialProviderResponse;
++use Inovector\Mixpost\Support\TtbInstagramCommentSync;
+
+ class SendReply
+@@ -28,4 +31,12 @@
+     public function __invoke(Conversation $conversation, ?Message $inReplyTo, string $text, int $userId): Message
+     {
++        if (($inReplyTo->data[InstagramCommentAvailability::KEY]['state'] ?? null) === 'unavailable') {
++            throw new InboxReplyException('This comment is no longer available on Instagram.');
++        }
++
++        if ($inReplyTo === null && $this->hasOnlyUnavailableComments($conversation)) {
++            throw new InboxReplyException('No comments in this conversation are available on Instagram.');
++        }
++
+         $account = $conversation->account;
+
+@@ -60,4 +71,19 @@
+
+         return $message;
++    }
++
++    private function hasOnlyUnavailableComments(Conversation $conversation): bool
++    {
++        if ($conversation->provider !== 'instagram' || $conversation->type !== ConversationType::COMMENT
++            || (int) $conversation->account_id !== TtbInstagramCommentSync::ACCOUNT
++            || (int) $conversation->workspace_id !== TtbInstagramCommentSync::WORKSPACE) {
++            return false;
++        }
++
++        $inbound = $conversation->messages()->where('direction', MessageDirection::INBOUND->value);
++        $state = 'data->'.InstagramCommentAvailability::KEY.'->state';
++
++        return (clone $inbound)->where($state, 'unavailable')->exists()
++            && ! $inbound->where(fn ($query) => $query->whereNull($state)->orWhere($state, '!=', 'unavailable'))->exists();
+     }
+
+--- a/src/Concerns/Event/BroadcastsInboxPayload.php
++++ b/src/Concerns/Event/BroadcastsInboxPayload.php
+@@ -4,5 +4,8 @@
+
+ use Inovector\Mixpost\Enums\Inbox\MessageDirection;
++use Inovector\Mixpost\Enums\Inbox\ConversationType;
+ use Inovector\Mixpost\Http\Base\Resources\Inbox\ConversationResource;
++use Inovector\Mixpost\Support\InstagramCommentAvailability;
++use Inovector\Mixpost\Support\TtbInstagramCommentSync;
+ use Inovector\Mixpost\Http\Base\Resources\Inbox\MessageResource;
+ use Inovector\Mixpost\Models\Inbox\Conversation;
+@@ -42,4 +45,13 @@
+         $bodyOmitted = $message->body !== null && strlen(json_encode($message->body)) > self::BODY_BUDGET_BYTES;
+
++        $availability = [];
++        if ((int) $message->account_id === TtbInstagramCommentSync::ACCOUNT
++            && (int) $message->workspace_id === TtbInstagramCommentSync::WORKSPACE
++            && $message->provider === 'instagram'
++            && $message->conversation?->type === ConversationType::COMMENT) {
++            $availability['peachy_comment_unavailable'] =
++                ($message->data[InstagramCommentAvailability::KEY]['state'] ?? null) === 'unavailable';
++        }
++
+         return (new MessageResource($message->load(['author', 'sentBy'])))
+             ->except(['data'])
+@@ -49,5 +61,5 @@
+                 // A message just in is the latest in its thread: one from the audience waits for an answer.
+                 'answered' => $message->direction !== MessageDirection::INBOUND || $message->is_spam || $message->no_reply_needed,
+-            ])
++            ] + $availability)
+             ->resolve();
+     }
+--- a/src/Jobs/Inbox/ProcessInboundWebhookJob.php
++++ b/src/Jobs/Inbox/ProcessInboundWebhookJob.php
+@@ -169,5 +169,7 @@
+
+             if ($messageId) {
+-                app(DeleteInboxMessage::class)($account->id, (string) $messageId);
++                if (! app(\Inovector\Mixpost\Support\TtbInstagramCommentSync::class)->preserveDeletion($account, (string) $messageId)) {
++                    app(DeleteInboxMessage::class)($account->id, (string) $messageId);
++                }
+             }
+
+--- a/src/SocialProviders/Meta/Concerns/InstagramManagesCommentImport.php
++++ b/src/SocialProviders/Meta/Concerns/InstagramManagesCommentImport.php
+@@ -19,4 +19,13 @@
+ trait InstagramManagesCommentImport
+ {
++    public function fetchCommentSnapshot(string $providerPostId, int $budget = 100): array
++    {
++        return (new \Inovector\Mixpost\Support\InstagramCommentSnapshot(
++            fn (string $id, string $edge, array $params) => $this->http()::withToken($this->getAccessToken()['access_token'])
++                ->connectTimeout(5)->timeout(10)->get("{$this->resolveApiDomain()}/$id/$edge", $params),
++            $budget
++        ))->fetch($providerPostId);
++    }
++
+     public function fetchComments(string $providerPostId, ?string $cursor = null): array
+     {
+--- a/src/SocialProviders/Meta/Concerns/InstagramManagesCommentReactions.php
++++ b/src/SocialProviders/Meta/Concerns/InstagramManagesCommentReactions.php
+@@ -3,34 +3,57 @@
+ namespace Inovector\Mixpost\SocialProviders\Meta\Concerns;
+
+-use Inovector\Mixpost\Contracts\SupportsCommentReactions;
++use Inovector\Mixpost\Enums\SocialProviderResponseStatus;
+ use Inovector\Mixpost\Models\Inbox\Message;
+ use Inovector\Mixpost\Support\SocialProviderResponse;
+
+-/**
+- * Comment reactions for Instagram ({@see SupportsCommentReactions}). The account likes/unlikes a
+- * comment through its own `/likes` edge, naming the comment — an endpoint Meta added in April 2026,
+- * served with Facebook Login only and gated by the `instagram_manage_engagement` permission.
+- */
+ trait InstagramManagesCommentReactions
+ {
+     public function likeMessage(Message $message): SocialProviderResponse
+     {
+-        $response = $this->http()::withToken($this->getAccessToken()['access_token'])
+-            ->post($this->commentLikesUrl(), ['comment_id' => $message->provider_message_id]);
+-
+-        return $this->buildResponse($response);
++        return $this->sendInstagramCommentReaction($message, true);
+     }
+
+     public function unlikeMessage(Message $message): SocialProviderResponse
+     {
+-        $response = $this->http()::withToken($this->getAccessToken()['access_token'])
+-            ->delete($this->commentLikesUrl().'?'.http_build_query(['comment_id' => $message->provider_message_id]));
++        return $this->sendInstagramCommentReaction($message, false);
++    }
++
++    private function sendInstagramCommentReaction(Message $message, bool $like): SocialProviderResponse
++    {
++        // The engagement permission is available through Facebook Login. Never send an Instagram
++        // Login token to graph.facebook.com or guess a matching account from its username.
++        if (static::identifier() !== 'instagram') {
++            return new SocialProviderResponse(SocialProviderResponseStatus::ERROR, [
++                'error' => ['message' => 'Instagram comment likes require a Facebook-connected Instagram account.'],
++            ]);
++        }
++
++        $id = (string) ($this->values['provider_id'] ?? '');
++        $commentId = (string) ($message->provider_message_id ?? '');
++        if ($id === '' || $commentId === '') {
++            return new SocialProviderResponse(SocialProviderResponseStatus::ERROR, [
++                'error' => ['message' => 'Instagram account or comment ID is missing.'],
++            ]);
++        }
++
++        $request = $this->http()::withToken($this->getAccessToken()['access_token']);
++        $url = "{$this->resolveApiDomain()}/{$id}/likes";
++        $response = $like
++            ? $request->post($url, ['comment_id' => $commentId])
++            : $request->delete($url, ['comment_id' => $commentId]);
++
++        // A successful HTTP response must also explicitly confirm the like. The shared response
++        // builder treats some error-free empty responses as success, which would corrupt local state.
++        if (! $response->successful() || $response->json('success') !== true) {
++            if (is_array($response->json()) && isset($response->json()['error'])) {
++                return $this->buildResponse($response);
++            }
++
++            return new SocialProviderResponse(SocialProviderResponseStatus::ERROR, [
++                'error' => ['message' => 'Instagram did not confirm the comment like.'],
++            ]);
++        }
+
+         return $this->buildResponse($response);
+     }
+-
+-    protected function commentLikesUrl(): string
+-    {
+-        return "{$this->resolveApiDomain()}/{$this->values['provider_id']}/likes";
+-    }
+ }
+--- a/src/SocialProviders/Meta/InstagramProvider.php
++++ b/src/SocialProviders/Meta/InstagramProvider.php
+@@ -20,4 +20,5 @@
+ use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesCommentImport;
+ use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesCommentReactions;
++use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesMediaDeletion;
+ use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesEngagement;
+ use Inovector\Mixpost\SocialProviders\Meta\Concerns\InstagramManagesMentions;
+@@ -43,9 +44,10 @@
+     use InstagramManagesCommentImport;
+     use InstagramManagesCommentReactions;
++    use InstagramManagesMediaDeletion;
+     use InstagramManagesEngagement;
+     use InstagramManagesMentions;
+     use InstagramManagesPostImport;
+     use InstagramManagesWebhookSubscription;
+-    use ManagesFacebookOAuth;
++    use ManagesFacebookOAuth { getAuthUrl as private getFacebookAuthUrl; }
+     use ManagesInstagramAccountDeletion;
+     use ManagesInstagramJobs;
+@@ -65,7 +67,29 @@
+     }
+
++    public function getAuthUrl(): string
++    {
++        if (MetaFeatures::instagramCommentLikes() && $this->request->boolean('instagram_comment_likes')) {
++            $this->scope = implode(',', array_unique(array_merge(explode(',', $this->scope), [
++                'pages_read_user_content',
++            ])));
++        }
++
++        if ($this->request->boolean('instagram_media_deletion')) {
++            $this->scope = implode(',', array_unique(array_merge(explode(',', $this->scope), [
++                'instagram_manage_contents',
++            ])));
++        }
++
++        return $this->getFacebookAuthUrl();
++    }
++
+     public function resolveApiDomain(): string
+     {
+         return "$this->apiUrl/$this->apiVersion";
++    }
++
++    public static function supportPostDeletion(): bool|array
++    {
++        return true;
+     }
+
+--- a/src/Util.php
++++ b/src/Util.php
+@@ -35,4 +35,14 @@
+     }
+
++    public static function integrationPath(): string
++    {
++        return trim((string) (self::config('integration_path') ?? self::corePath()), '/');
++    }
++
++    public static function integrationPathFor(string $path): string
++    {
++        return trim(self::integrationPath().'/'.trim($path, '/'), '/');
++    }
++
+     public static function callbackPath(): string
+     {

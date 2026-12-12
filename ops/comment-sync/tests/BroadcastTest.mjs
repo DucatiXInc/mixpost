@@ -5,9 +5,15 @@ import vm from 'node:vm'
 const sourceDir = process.env.MIXPOST_FRONTEND_SOURCE_DIR
 assert.ok(sourceDir, 'Set the exact exported candidate package path')
 const source = fs.readFileSync(`${sourceDir}/resources/js/Composables/useInboxBroadcast.js`, 'utf8')
+const threads = fs.readFileSync(`${sourceDir}/resources/js/Composables/useConversationThreads.js`, 'utf8')
+const threadHelpers = vm.runInNewContext(
+  threads.replace(/^import .*\n/gm, '').replace(/^export (?:default )?/gm, '') +
+    '\n;({ answerThread, insertByPlatformTime });'
+)
 const handlers = new Map()
 const reloads = []
 const context = {
+  ...threadHelpers,
   router: { reload: options => reloads.push(Array.from(options.only)) },
   useBroadcast: () => ({
     connectBroadcastPrivate: () => ({ listen: (event, handler) => handlers.set(event, handler) }),

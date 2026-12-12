@@ -13,19 +13,21 @@ vm.runInNewContext(source.replace(/^import .*\n/gm, '').replace('export default 
 const older = { id: 'older', direction: 'INBOUND', body: 'saved older comment' }
 const latest = { id: 'latest', direction: 'INBOUND', body: 'latest comment' }
 const messages = { value: [older, latest] }
-const target = context.subject(messages)
-assert.equal(target.targetMessage.value.id, 'latest')
-console.log('PASS available comments retain the normal latest-comment target')
+const target = context.subject(messages, { value: 'COMMENT' }, { value: true })
+assert.equal(target.onPost.value, true)
+assert.equal(target.targetMessage.value, null)
 target.setTarget(latest)
+assert.equal(target.targetMessage.value.id, 'latest')
+console.log('PASS available conversations can target the post or an explicitly selected comment')
 latest.data = { peachy_instagram_availability: { state: 'unavailable' } }
 assert.equal(target.targetMessage.value.id, 'older')
 assert.equal(target.hasExplicitTarget.value, false)
-assert.equal(target.multipleInbound.value, false)
 console.log('PASS a newly unavailable explicit/default target falls back to an available comment')
 target.setTarget(latest)
 assert.equal(target.targetMessage.value.id, 'older')
 older.data = { peachy_instagram_availability: { state: 'unavailable' } }
 assert.equal(target.targetMessage.value, null)
+assert.equal(target.onPost.value, false)
 console.log('PASS an all-unavailable history supplies no reply target')
 latest.data = { liked: true }
 assert.equal(target.targetMessage.value.id, 'latest')
@@ -36,7 +38,13 @@ const composer = fs.readFileSync(`${root}/resources/js/Components/Inbox/Conversa
 const emitted = []
 const composerContext = {
   ...context,
-  defineProps: () => ({ messages: messages.value, conversationId: 'thread', sending: false }),
+  defineProps: () => ({
+    messages: messages.value,
+    conversationId: 'thread',
+    conversationType: 'COMMENT',
+    canCommentOnPost: true,
+    sending: false
+  }),
   defineEmits: () => (...event) => emitted.push(event),
   defineExpose: () => {},
   useReplyTarget: context.subject,
@@ -46,7 +54,8 @@ const composerContext = {
   nextTick: callback => callback()
 }
 vm.runInNewContext(composer.match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*\n/gm, '') +
-  '\nglobalThis.composer = { text, submit, showEditor };', composerContext)
+  '\nglobalThis.composer = { text, submit, showEditor, replyTo, restore };', composerContext)
+composerContext.composer.restore({ text: 'local test, never sent', messageId: 'latest' })
 composerContext.composer.text.value = 'local test, never sent'
 composerContext.composer.submit('reply')
 assert.equal(emitted[0][1].messageId, 'latest')

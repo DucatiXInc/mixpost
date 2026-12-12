@@ -5,6 +5,7 @@ namespace Inovector\Mixpost;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Inovector\Mixpost\Commands\Workspace\CheckAndRefreshAccountTokenCommand;
+use Inovector\Mixpost\Commands\Workspace\ProcessPendingApprovalsCommand;
 use Inovector\Mixpost\Commands\Workspace\PruneTrashedPostsCommand;
 use Inovector\Mixpost\Commands\Workspace\RunAccountProviderJobsCommand;
 use Inovector\Mixpost\Commands\Workspace\RunScheduledPostsCommand;
@@ -56,6 +57,11 @@ class Schedule
                     ->job(new WorkspaceArtisanJob($workspace, RunScheduledPostsCommand::class))
                     ->name("$workspace->name - mixpost:run-scheduled-posts")
                     ->everyMinute();
+
+                $schedule
+                    ->job(new WorkspaceArtisanJob($workspace, ProcessPendingApprovalsCommand::class))
+                    ->name("$workspace->name - mixpost:process-pending-approvals")
+                    ->everyTenMinutes();
 
                 $schedule
                     ->job(new WorkspaceArtisanJob($workspace, CheckAndRefreshAccountTokenCommand::class))

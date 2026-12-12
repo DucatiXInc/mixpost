@@ -14,6 +14,7 @@ use Inovector\Mixpost\Facades\Access;
 use Inovector\Mixpost\Facades\WorkspaceManager;
 use Inovector\Mixpost\Jobs\OptimizeSocialVideoMediaJob;
 use Inovector\Mixpost\MediaConversions\MediaImageResizerConversion;
+use Inovector\Mixpost\MediaConversions\MediaPdfThumbConversion;
 use Inovector\Mixpost\MediaConversions\MediaVideoThumbConversion;
 use Inovector\Mixpost\Models\Media;
 use Inovector\Mixpost\Support\LocalChunkedUpload as ChunkedUpload;
@@ -53,6 +54,7 @@ class ChunkedUploadComplete extends FormRequest
             ->conversions([
                 MediaImageResizerConversion::name('thumb')->width(Image::MEDIUM_WIDTH)->height(Image::MEDIUM_HEIGHT),
                 MediaVideoThumbConversion::name('thumb')->atSecond(5),
+                MediaPdfThumbConversion::name('thumb'),
             ])
             ->data($this->extractFileData())
             ->folder($this->resolveFolderId())
