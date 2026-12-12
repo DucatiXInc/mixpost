@@ -1,5 +1,50 @@
 # Current production release
 
+## December 12 Mixpost Pro 7.11.5
+
+Mixpost Pro Team 7.11.5 reopened at **9:36 a.m. PST on December 12, 2026**.
+The final checker passed 39 checks, and the checkpoint wrapper returned
+`state: accepted` at **9:58 a.m. PST**.
+
+| Item | Verified value |
+| --- | --- |
+| Licensed package source | `e54f772705e411bc0db8b70aaee6ea10772dc207` |
+| Composer lock SHA-256 | `56f113a72b9a911a180c6853b795302aa98ba9a4a9e0bbb2d1ae7b8ae5d103d2` |
+| Frozen image | `peachy/mixpost-pro:7.11.5-ba21dab-20261212` |
+| Immutable image ID | `sha256:dffb3ec1ea7071f755ea81a44af0899cd750b527890eaec3695c1105784af40e` |
+| Runtime source | `ba21dab43ed66eb585e5fa06bf4f13b5610fa052`, [PR #61](https://github.com/DucatiXInc/mixpost/pull/61) |
+| Hosted CI for the runtime source | [PHP and Laravel matrix](https://github.com/DucatiXInc/mixpost/actions/runs/49004840469) and [release guard](https://github.com/DucatiXInc/mixpost/actions/runs/49006495204) passed. The runtime commit predates maintenance. The PR opened during cutover. |
+| Exact rollback image | `peachy/mixpost-pro:7.10.0-041405e-20261207-canonical`, `sha256:b1eb0f5b8c46ae3a79ef5317b33e7a3fdbab2e2e9445867a669620cb784ccf29` |
+| Checkpoint and recovery evidence | `/root/mixpost/backups/v7115-upgrade-20261212.TSsmTZAv/` |
+
+The frozen image passed 230 checks, matched the 73 registered overrides and
+startup guard, and rebuilt the same frontend bytes. The isolated restore
+passed 39 regression suites and a separate PDF and damaged-image check.
+The migrations added post approvals and Inbox tracking and widened the two
+Facebook post-insights value fields to signed BIGINT. The guarded app-only
+cutover preserved MySQL, Redis, both Compose layers, all 53 mount locations,
+the existing business data across 92 tables, and all 91 repaired daily
+Facebook values. The drained backup restored all 96 prior tables with the
+exact 7.10.0 image and passing startup guard. Follow `cutover/ROLLBACK.txt`
+and reconcile later writes before using that backup.
+
+The origin served all 345 expected assets. Health, login, the Google callback
+redirect, Horizon, and the Story capture, TTB, approvals, and X reply schedules
+passed. Both controlled storage probes verified bytes and cleanup. Chrome
+opened the authenticated Media Library and Engagement Inbox. A synthetic 12 MiB
+upload interrupted during chunk transfer resumed the same session after Retry,
+returned HTTP 201, and played at 640 × 360 from cloud storage. Both synthetic
+media rows, their stored object versions and all test upload sessions were
+removed.
+
+The image sets `MIXPOST_META_INSTAGRAM_COMMENT_LIKES=false` while the new
+`instagram_manage_engagement` permission awaits approval. The live OAuth scope
+checks covered ordinary and opt-in Facebook-linked Instagram, Facebook Page,
+and Instagram Login. The provider Inbox allowlist retains its default.
+After cutover, the scheduled Reporting sync read fresh Facebook metrics and
+history. The [approved rebase decisions](mixpost-v7-11-5-upgrade-review.md)
+record how the release preserves the production behavior.
+
 ## December 7 Mixpost Pro 7.10.0 and X OAuth 2.0
 
 Mixpost Pro Team 7.10.0 reopened at **1:05 p.m. PST on December 7, 2026**.

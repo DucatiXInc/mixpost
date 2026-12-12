@@ -5,7 +5,7 @@ Composer resolved 7.11.5 at `e54f772705e411bc0db8b70aaee6ea10772dc207`.
 The lock SHA-256 is `56f113a72b9a911a180c6853b795302aa98ba9a4a9e0bbb2d1ae7b8ae5d103d2`.
 A fresh 315,502,730-byte production dump restored to an internal-only MySQL
 instance with separate Redis. The exact-candidate migration and runtime tests
-are pending.
+passed. See the [accepted production release](current-production-release.md#december-12-mixpost-pro-7115).
 
 The first full package comparison found 129 customized effective files, 530
 upstream file changes and 24 direct overlaps. The current main branch also has
