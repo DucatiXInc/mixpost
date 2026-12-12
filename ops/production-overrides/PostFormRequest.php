@@ -19,6 +19,7 @@ use Inovector\Mixpost\Models\Post;
 use Inovector\Mixpost\Rules\VideoThumbMomentRule;
 use Inovector\Mixpost\Support\PostBody;
 use Inovector\Mixpost\Support\PostMentions;
+use Inovector\Mixpost\Support\SocialProviderPostOptions;
 use Inovector\Mixpost\Support\PeachyPostVersionContent;
 use Inovector\Mixpost\Util;
 
@@ -32,6 +33,35 @@ abstract class PostFormRequest extends FormRequest
             $this->scheduleRules(),
             $this->versionRules(),
         );
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $versions = $this->input('versions');
+
+        if (! is_array($versions)) {
+            return;
+        }
+
+        $providers = SocialProviderManager::providers();
+
+        foreach ($versions as $index => $version) {
+            if (! is_array($version) || ! is_array($version['options'] ?? null)) {
+                continue;
+            }
+
+            foreach ($version['options'] as $key => $options) {
+                $postOptions = isset($providers[$key]) ? $providers[$key]::postOptions() : null;
+
+                if (! $postOptions instanceof SocialProviderPostOptions || ! is_array($options)) {
+                    continue;
+                }
+
+                $versions[$index]['options'][$key] = $postOptions->prepare($options);
+            }
+        }
+
+        $this->merge(['versions' => $versions]);
     }
 
     // Matches Media::isVideo(), so any video the editor offers a cover for is accepted.

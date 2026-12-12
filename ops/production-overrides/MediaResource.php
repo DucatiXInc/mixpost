@@ -34,6 +34,8 @@ class MediaResource extends JsonResource
             'height' => $this->resource->data['height'] ?? null,
             // Kept when the video was stored; null for an image, or a video not read yet.
             'duration_ms' => $this->resource->data['duration_ms'] ?? null,
+            // How many pages a PDF has; null for any other file, or a PDF that could not be read.
+            'pages' => $this->resource->data['pages'] ?? null,
             'usage' => ($this->usage ?? null)?->value, // Only loaded by EagerLoadMediaUsage
             'is_favorite' => $this->is_favorite ?? null, // Only loaded by EagerLoadMediaFavorites
             'folder' => $this->folderFields(),

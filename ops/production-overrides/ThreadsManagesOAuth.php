@@ -32,7 +32,7 @@ trait ManagesOAuth
             'threads_manage_insights',
         ];
 
-        if (Features::canAccessInbox()) {
+        if (Features::canAccessInbox() && Features::providerInboxAllowsUser(static::identifier())) {
             $scopes[] = 'threads_read_replies';
         }
 

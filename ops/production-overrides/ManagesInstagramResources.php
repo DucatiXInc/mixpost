@@ -70,35 +70,20 @@ trait ManagesInstagramResources
             return $this->response(SocialProviderResponseStatus::ERROR, ['no_media_selected']);
         }
 
-        $response = null;
-        $isReel = Arr::get($params, 'type') === 'reel';
         $isStory = Arr::get($params, 'type') === 'story';
-        $collaborators = InstagramPostOptions::collaborators(Arr::get($params, 'collaborators'));
+        $resume = Arr::get($params, 'resume');
 
-        if ($isReel && $media->count() === 1) {
-            if (isset($params['video_thumbs']) && is_array($params['video_thumbs'])) {
-                $thumb = PostVersionHelpers::getThumbForMediaId($media->first()->id, $params['video_thumbs']);
-            }
-            $response = $this->publishInstagramReel(
-                $text,
-                $media->first(),
-                $thumb ?? null,
-                $this->audioConfiguration(Arr::get($params, 'audio')),
-                $collaborators
-            );
+        // A container already built and left processing is published once Instagram is done with
+        // it, never built a second time.
+        $response = ($containerId = Arr::get($this->resumeState($resume), 'container_id'))
+            ? $this->publishContainer($containerId, $this->resumeAttempt($resume))
+            : $this->publishMedia($text, $media, $params);
+
+        if ($response->isPending() || $response->hasError()) {
+            return $response;
         }
 
-        if ($isReel && $media->count() > 1) {
-            $response = $this->response(SocialProviderResponseStatus::ERROR, ['reel_supports_one_video']);
-        }
-
-        if ($isStory && $media->count() === 1) {
-            $response = $this->publishStory($media->first());
-
-            if ($response->hasError()) {
-                return $response;
-            }
-
+        if ($isStory) {
             return $response->useContext([
                 'id' => $response->id,
                 'data' => [
@@ -107,29 +92,6 @@ trait ManagesInstagramResources
             ]);
         }
 
-        if ($isStory && $media->count() > 1) {
-            $response = $this->response(SocialProviderResponseStatus::ERROR, ['story_single_media_limit']);
-        }
-
-        if (! $isReel && ! $isStory && $media->count() === 1) {
-            $response = $this->publishSingleMediaPost($text, $media->first(), $collaborators);
-        }
-
-        if (! $isReel && ! $isStory && $media->count() > 1) {
-            $response = $this->publishCarouselPost($text, $media, $this->resumeState(Arr::get($params, 'resume')), $this->resumeAttempt(Arr::get($params, 'resume')), $collaborators);
-        }
-
-        if ($response && $response->isPending()) {
-            return $response;
-        }
-
-        if ($response && $response->hasError()) {
-            return $response;
-        }
-
-        // If we have a response and if it is successful,
-        // we need to extract the shortcode of the post and
-        // attach it to the response.
         $postResponse = $this->getPost($response->id, 'shortcode');
 
         $data = [];
@@ -144,12 +106,51 @@ trait ManagesInstagramResources
         ]);
     }
 
-    public function publishSingleMediaPost(string $text, Media $mediaItem, array $collaborators = []): SocialProviderResponse
+    protected function publishMedia(string $text, Collection $media, array $params): SocialProviderResponse
+    {
+        $type = Arr::get($params, 'type');
+        $resume = Arr::get($params, 'resume');
+        $parameters = $this->containerParameters($params);
+
+        if ($type === 'reel') {
+            if ($media->count() > 1) {
+                return $this->response(SocialProviderResponseStatus::ERROR, ['reel_supports_one_video']);
+            }
+
+            $thumb = is_array($params['video_thumbs'] ?? null)
+                ? PostVersionHelpers::getThumbForMediaId($media->first()->id, $params['video_thumbs'])
+                : null;
+
+            return $this->publishInstagramReel(
+                $text,
+                $media->first(),
+                $thumb,
+                $this->audioConfiguration(Arr::get($params, 'audio')),
+                $parameters
+            );
+        }
+
+        if ($type === 'story') {
+            if ($media->count() > 1) {
+                return $this->response(SocialProviderResponseStatus::ERROR, ['story_single_media_limit']);
+            }
+
+            return $this->publishStory($media->first());
+        }
+
+        if ($media->count() === 1) {
+            return $this->publishSingleMediaPost($text, $media->first(), $parameters);
+        }
+
+        return $this->publishCarouselPost($text, $media, $this->resumeState($resume), $this->resumeAttempt($resume), $parameters);
+    }
+
+    public function publishSingleMediaPost(string $text, Media $mediaItem, array $parameters = []): SocialProviderResponse
     {
         $data = [
             'access_token' => $this->getAccessToken()['access_token'],
             'caption' => $text,
-            ...$this->collaboratorsParameter($collaborators),
+            ...$parameters,
         ];
 
         if ($mediaItem->isVideo()) {
@@ -173,7 +174,7 @@ trait ManagesInstagramResources
         return $this->publishContainer($response->id);
     }
 
-    public function publishInstagramReel(string $text, Media $mediaItem, ?Media $thumb = null, array $audioConfiguration = [], array $collaborators = []): SocialProviderResponse
+    public function publishInstagramReel(string $text, Media $mediaItem, ?Media $thumb = null, array $audioConfiguration = [], array $parameters = []): SocialProviderResponse
     {
         if (! $mediaItem->isVideo()) {
             return $this->response(SocialProviderResponseStatus::ERROR, ['reel_only_video_allowed']);
@@ -190,7 +191,7 @@ trait ManagesInstagramResources
             'caption' => $text,
             'media_type' => 'REELS',
             'video_url' => $videoUrl,
-            ...$this->collaboratorsParameter($collaborators),
+            ...$parameters,
         ];
 
         if ($thumb) {
@@ -227,7 +228,7 @@ trait ManagesInstagramResources
         return $mediaItem->getUrl();
     }
 
-    public function publishCarouselPost(string $text, Collection $media, array $state = [], int $attempt = 0, array $collaborators = []): array|SocialProviderResponse
+    public function publishCarouselPost(string $text, Collection $media, array $state = [], int $attempt = 0, array $parameters = []): SocialProviderResponse
     {
         $mediaContainerIds = Arr::get($state, 'container_ids', []);
 
@@ -280,13 +281,13 @@ trait ManagesInstagramResources
             $mediaContainerIds[] = $mediaContainerResponse->id;
         }
 
-        // Collaborators belong to the carousel itself: Instagram refuses them on its items.
+        // Collaborators and labels belong to the carousel itself: Instagram refuses them on its items.
         $carouselResponse = Http::timeout(30)->post("{$this->resolveApiDomain()}/{$this->values['provider_id']}/media", [
             'access_token' => $this->getAccessToken()['access_token'],
             'media_type' => 'CAROUSEL',
             'children' => implode(',', $mediaContainerIds),
             'caption' => $text,
-            ...$this->collaboratorsParameter($collaborators),
+            ...$parameters,
         ]);
         $carouselContainer = $this->buildResponse($carouselResponse);
 
@@ -369,30 +370,13 @@ trait ManagesInstagramResources
         sleep(2 * $attempt);
     }
 
-    public function publishContainer(string|int $itemContainerId): array|SocialProviderResponse
+    public function publishContainer(string|int $itemContainerId, int $attempt = 0): SocialProviderResponse
     {
-        // Stay within the publishing worker's timeout. Never publish an unknown
-        // or still-processing container, and never recreate it on uncertainty.
-        $deadline = microtime(true) + 360;
-        for ($check = 0; $check < 12; $check++) {
-            $responseContainer = $this->getContainer($itemContainerId);
-            if ($responseContainer->status_code !== 'IN_PROGRESS') {
-                break;
-            }
+        $responseContainer = $this->getContainer($itemContainerId);
 
-            if ($check < 11 && microtime(true) + 30 < $deadline) {
-                $this->waitForInstagramContainerPoll();
-            } else {
-                break;
-            }
+        if ($responseContainer->status_code === 'IN_PROGRESS') {
+            return $this->awaitingProcessing(['container_id' => (string) $itemContainerId], $attempt);
         }
-
-        Log::info('mixpost.instagram_container_result', [
-            'account_id' => $this->values['provider_id'],
-            'container_id' => (string) $itemContainerId,
-            'status_code' => $responseContainer->status_code,
-            'status' => $responseContainer->status,
-        ]);
 
         if ($responseContainer->status_code !== 'FINISHED') {
             return $this->containerFailure($responseContainer, $itemContainerId);
@@ -404,11 +388,6 @@ trait ManagesInstagramResources
             ]);
 
         return $this->buildResponse($response);
-    }
-
-    protected function waitForInstagramContainerPoll(): void
-    {
-        sleep(30);
     }
 
     public function getContainer($containerId): SocialProviderResponse
@@ -550,16 +529,29 @@ trait ManagesInstagramResources
     }
 
     /**
-     * Each username is invited to the post, which shows on their profile too once they accept.
-     * Instagram takes them on a feed post, a carousel and a Reel, never on a Story.
+     * What a feed post, a carousel or a Reel is published with beyond its media: the collaborators
+     * invited to it, who see it on their profile too once they accept, and the labels it carries.
+     * Never a Story. The Paid partnership label is served to Facebook Login only.
      */
-    protected function collaboratorsParameter(array $collaborators): array
+    protected function containerParameters(array $params): array
     {
-        if (! $collaborators) {
-            return [];
+        $parameters = [];
+
+        $collaborators = InstagramPostOptions::collaborators(Arr::get($params, 'collaborators'));
+
+        if ($collaborators) {
+            $parameters['collaborators'] = json_encode($collaborators);
         }
 
-        return ['collaborators' => json_encode($collaborators)];
+        if (static::supportsPaidPartnership() && Arr::get($params, 'paid_partnership')) {
+            $parameters['is_paid_partnership'] = true;
+        }
+
+        if (Arr::get($params, 'ai_generated')) {
+            $parameters['is_ai_generated'] = true;
+        }
+
+        return $parameters;
     }
 
     /**

@@ -664,6 +664,8 @@
     "ops/production-patches/bluesky-rejected-authorization-7.8.0.patch",
     "ops/production-patches/bluesky-grant-client-7.8.0.patch",
     "ops/production-patches/xsocial-root-paths-7.8.0.patch",
+    "ops/production-patches/pro-7.11.5-overlaps.patch",
+    "ops/production-patches/pro-7.11.5/Dockerfile",
     "ops/production-patches/x-inbox-daily-next-check-7.8.0.patch"
   ],
   "infrastructureFiles": [

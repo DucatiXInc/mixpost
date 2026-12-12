@@ -15,14 +15,12 @@ class InstagramFixture {
     public array $values = ['provider_id'=>'fixture-account'];
     public array $states = [];
     public int $checks=0;
-    public int $waits=0;
     public function response($status, array $context): SocialProviderResponse { return new SocialProviderResponse($status,$context); }
     public function getContainer($id): SocialProviderResponse {
         $this->checks++;
         $state=count($this->states)>1 ? array_shift($this->states) : $this->states[0];
         return $this->response(Status::OK,$state);
     }
-    protected function waitForInstagramContainerPoll(): void { $this->waits++; }
     public function resumeCarouselChild(string $id): SocialProviderResponse {
         return $this->settlePendingCarouselItem(['pending_container_id' => $id], 1);
     }
@@ -32,7 +30,7 @@ class InstagramFixture {
     protected function buildResponse($r): SocialProviderResponse { return $this->response($r->successful()?Status::OK:Status::ERROR,$r->json()); }
 }
 function checkInstagram(bool $ok,string $message): void { if(!$ok) throw new RuntimeException($message); }
-foreach(['ERROR','EXPIRED','PUBLISHED','UNKNOWN','IN_PROGRESS',null] as $state) {
+foreach(['ERROR','EXPIRED','PUBLISHED','UNKNOWN',null] as $state) {
     Http::swap(new Illuminate\Http\Client\Factory);
     Http::fake();
     $p=new InstagramFixture;
@@ -41,13 +39,17 @@ foreach(['ERROR','EXPIRED','PUBLISHED','UNKNOWN','IN_PROGRESS',null] as $state) 
     checkInstagram($r->hasError(), 'Non-ready state must fail safely');
     checkInstagram(count(Http::recorded())===0, 'Non-ready state must never call media_publish');
     if($state==='ERROR') checkInstagram($r->context()['phase']==='instagram_container_processing' && $r->context()['container_id']==='container-fixture','Terminal failure must retain provenance');
-    if($state==='IN_PROGRESS') checkInstagram($p->checks===12 && $p->waits===11,'Processing wait must be bounded');
 }
 Http::swap(new Illuminate\Http\Client\Factory);
 Http::fake(['graph.test/*'=>Http::response(['id'=>'published-fixture'])]);
 $p=new InstagramFixture;
 $p->states=[['status_code'=>'IN_PROGRESS'],['status_code'=>'FINISHED']];
 $r=$p->publishContainer('container-ready');
+checkInstagram($r->isPending() && $p->checks === 1 && count(Http::recorded()) === 0,
+    'An in-progress container releases the worker after one check');
+checkInstagram($r->context()['state']['container_id'] === 'container-ready' && $r->retryAfter() > 0,
+    'Pending work persists the same container and a bounded delay');
+$r=$p->publishContainer($r->context()['state']['container_id'], 1);
 checkInstagram($r->id()==='published-fixture' && count(Http::recorded())===1,'Ready container publishes once');
 checkInstagram(Http::recorded()[0][0]['creation_id']==='container-ready','Publish uses checked container');
 Http::swap(new Illuminate\Http\Client\Factory);
@@ -55,7 +57,7 @@ Http::fake(['graph.test/*'=>Http::response(['error'=>['message'=>'2207082']],400
 $p=new InstagramFixture;$p->states=[['status_code'=>'FINISHED']];
 $r=$p->publishContainer('container-ready');
 checkInstagram($r->hasError() && !isset($r->context()['phase']),'Publish endpoint errors must never be marked retryable upload failures');
-echo "PASS: terminal provenance; expired/published/unknown/pending guards; bounded polling; single publication; no publish-error retry marker\n";
+echo "PASS: terminal provenance; expired/published/unknown guards; nonblocking checkpoint resume; single publication; no publish-error retry marker\n";
 
 foreach ([[null, 'ERROR'], ['Media failed with 2207003', 'Media failed with 2207003']] as [$detail, $key]) {
     $p = new InstagramFixture;

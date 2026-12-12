@@ -5,6 +5,7 @@ namespace Inovector\Mixpost\Actions\Post;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Inovector\Mixpost\Concerns\UsesSocialProviderManager;
+use Inovector\Mixpost\Contracts\PublishesSeveralFormats;
 use Inovector\Mixpost\Enums\SocialProviderContentType;
 use Inovector\Mixpost\Enums\SocialProviderResponseStatus;
 use Inovector\Mixpost\Events\Post\PostPublished;
@@ -32,6 +33,12 @@ use Inovector\Mixpost\Support\SocialProviderResponse;
 class AccountPublishPost
 {
     use UsesSocialProviderManager;
+
+    /**
+     * Where the checkpoint of a publication beside the main one is numbered from, clear of the items
+     * of a thread.
+     */
+    private const FORMAT_ITEM_INDEX = 1000;
 
     public function prepareStorage(Account $account, Post $post): bool
     {
@@ -106,14 +113,20 @@ class AccountPublishPost
             $checkpoint = null;
         }
 
+        $publications = $providerConnection instanceof PublishesSeveralFormats
+            ? $providerConnection::publications($options, $content[0]['media'] ?? [])
+            : [];
+
+        $mainOptions = $this->optionsFor($options, $publications[0] ?? null);
+
         $publishedIds = $post->publishedProviderPostIds($account);
         $publishedResponse = null;
 
         if (empty($publishedIds)) {
             $response = $this->withConnectionGuard(fn () => $providerConnection->publishPost(
                 text: $parser->formatBody($content[0]['body']),
-                media: $parser->formatMedia($content[0]['media']),
-                params: array_merge($options, [
+                media: $parser->formatMedia($publications[0]['media'] ?? $content[0]['media']),
+                params: array_merge($mainOptions, [
                     'url' => $content[0]['url'] ?? '',
                     'video_thumbs' => $content[0]['video_thumbs'] ?? '',
                     'resume' => $this->providerStateFor($checkpoint, 0),
@@ -124,7 +137,7 @@ class AccountPublishPost
                 return $unfinished;
             }
 
-            $post->insertProviderData($account, $response);
+            $post->insertProviderData($account, $response, $publications[0]['type'] ?? null);
 
             $publishedResponse = $response;
         }
@@ -143,7 +156,7 @@ class AccountPublishPost
                 $response = $this->withConnectionGuard(fn () => $providerConnection->publishComment(
                     text: $parser->formatBody($content[1]['body']),
                     postId: $lastResponse->id(),
-                    params: array_merge($options, [
+                    params: array_merge($mainOptions, [
                         'media' => $parser->formatMedia($content[1]['media'] ?? []),
                         'first_response' => $firstResponse,
                         'resume' => $this->providerStateFor($checkpoint, 1),
@@ -199,6 +212,32 @@ class AccountPublishPost
 
                 $lastResponse = $response;
             }
+        }
+
+        $publishedFormatPosts = $post->publishedFormatPostsCount($account);
+
+        foreach (array_slice($publications, 1) as $index => $publication) {
+            if ($index < $publishedFormatPosts) {
+                continue;
+            }
+
+            $itemIndex = self::FORMAT_ITEM_INDEX + $index;
+
+            $response = $this->withConnectionGuard(fn () => $this->connectProvider($account)->publishPost(
+                text: $parser->formatBody($content[0]['body']),
+                media: $parser->formatMedia($publication['media']),
+                params: array_merge($this->optionsFor($options, $publication), [
+                    'url' => $content[0]['url'] ?? '',
+                    'video_thumbs' => $content[0]['video_thumbs'] ?? [],
+                    'resume' => $this->providerStateFor($checkpoint, $itemIndex),
+                ])
+            ));
+
+            if ($unfinished = $this->handleUnfinished($post, $account, $response, $itemIndex, $checkpoint)) {
+                return $unfinished;
+            }
+
+            $post->appendProviderFormatPost($account, $publication['type'], $response);
         }
 
         $post->clearPublishState($account);
@@ -301,6 +340,11 @@ class AccountPublishPost
         PostPublishedFailed::dispatch($post, $account);
 
         return $response ?? new SocialProviderResponse(SocialProviderResponseStatus::ERROR, $errors);
+    }
+
+    private function optionsFor(array $options, ?array $publication): array
+    {
+        return $publication ? array_merge($options, ['type' => $publication['type']]) : $options;
     }
 
     private function providerStateFor(?PublishCheckpoint $checkpoint, int $itemIndex): ?array
