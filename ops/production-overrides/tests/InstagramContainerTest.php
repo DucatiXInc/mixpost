@@ -15,7 +15,10 @@ class InstagramFixture {
     public array $values = ['provider_id'=>'fixture-account'];
     public array $states = [];
     public int $checks=0;
-    public function response($status, array $context): SocialProviderResponse { return new SocialProviderResponse($status,$context); }
+    public function response($status, array $context, int $retryAfter = 0): SocialProviderResponse
+    {
+        return new SocialProviderResponse($status, $context, retryAfter: $retryAfter);
+    }
     public function getContainer($id): SocialProviderResponse {
         $this->checks++;
         $state=count($this->states)>1 ? array_shift($this->states) : $this->states[0];

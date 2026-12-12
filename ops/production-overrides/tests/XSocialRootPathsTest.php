@@ -102,3 +102,5 @@ foreach (['/mixpost/unknown', '/mixpost/%2F%2Fexample.com'] as $old) {
         check(true, "$old returns 404");
     }
 }
+
+echo "PASS X Social root paths, integrations, and canonical sitemap\n";
