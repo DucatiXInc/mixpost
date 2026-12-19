@@ -2,11 +2,14 @@
 
 namespace App\Providers;
 
+use Aws\Middleware;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Inovector\Mixpost\Mixpost;
 use Sentry\Laravel\Integration;
@@ -19,6 +22,34 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        if (config('filesystems.disks.s3.endpoint') === 'https://storage.googleapis.com') {
+            // Cloud Storage uses bucket IAM. The Flysystem S3 adapter normally sends
+            // an object ACL on uploads and copies, and reads ACLs before copying.
+            config(['filesystems.disks.s3.retain_visibility' => false]);
+            $this->app->booting(static function (): void {
+                $disk = Storage::disk('s3');
+                $client = $disk->getClient();
+                $client->getHandlerList()->prependInit(
+                    Middleware::mapCommand(static function ($command) {
+                        if (in_array($command->getName(), ['PutObject', 'CreateMultipartUpload', 'CopyObject'], true)) {
+                            unset($command['ACL']);
+                        }
+
+                        return $command;
+                    }),
+                    'google_cloud_bucket_iam',
+                );
+
+                // Browser previews and publishing providers fetch the URL outside Laravel.
+                Storage::set('s3', new class($disk->getDriver(), $disk->getAdapter(), $disk->getConfig(), $client) extends AwsS3V3Adapter {
+                    public function url($path)
+                    {
+                        return $this->temporaryUrl($path, now()->addHours(6));
+                    }
+                });
+            });
+        }
+
         // Give media work its own worker lease. The existing 90-second Redis
         // retry-after is shorter than conversion jobs and can redeliver active work.
         $mediaQueue = config('mixpost.queue.media', 'mixpost-media');
@@ -94,6 +125,7 @@ class AppServiceProvider extends ServiceProvider
                 '/((?:access_token|refresh_token|client_secret|app_secret)=)[^&\\s]+/i',
                 '/(Authorization:\\s*Bearer\\s+)[^\\s]+/i',
                 '/("(?:access_token|refresh_token|client_secret|app_secret)"\\s*:\\s*")[^"]+/i',
+                '/((?:X-Amz|X-Goog)-(?:Credential|Signature|Security-Token)=)[^&\\s"<>]+/i',
             ],
             '$1[REDACTED]',
             $value,
