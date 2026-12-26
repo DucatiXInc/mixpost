@@ -1,5 +1,23 @@
 # Dashboard deploys for frozen releases
 
+## Iowa
+
+Check the displayed main commit and Iowa target in Infra DevOps. **Deploy now**
+starts [the manual Iowa workflow](../.github/workflows/deploy-iowa.yml) once.
+The [Iowa planner](../ops/deploy/iowa_plan.py) compares the verified serving
+commit with that exact checkout using the frozen release register. An empty
+workflow input checks the connection only. A plan with no runtime changes
+returns without a restart.
+
+The Iowa path covers existing registered PHP binds on the current Pro image.
+The host checks the frozen image, mounted files, upload and publishing state,
+checkpoint and isolated validation before activation. Verify the run, serving
+release, storage and next checkpoint. Use the [Iowa operations guide](https://github.com/DucatiXInc/Infra/blob/main/docs/MIXPOST-IOWA-OPERATIONS.md)
+for image, frontend, migration, mount layout, infrastructure and Pro changes
+and for recovery. The following sections describe the former Peachy procedure.
+
+## Historical Peachy deployment
+
 The Infra dashboard's **Deploy now** button runs `ops/deploy/frozen_deploy.py`
 for Mixpost. It ships `main` onto the **same Pro version** that is running.
 A Pro version update is outside its scope and stays with the
