@@ -24,10 +24,35 @@ destination stays publishing while it waits. Other destinations are not retried.
   12 source reads. Restarting a worker preserves the deadline. Failed verification
   cannot promote media or authorize publication. A recovered local copy and receipt
   permit resumption after a crash. Five GiB of free storage remains reserved.
-* There is no automatic replay after an accepted container, a lost response,
-  `media_publish` error, live post ID or live publication marker. Unknown failures
-  retain normal failure handling. The existing container and upload safeguards
-  remain required.
+* Never re-create an accepted container. Lost responses, live post IDs and live
+  publication markers must not trigger replay. The only publish rejection eligible
+  for a recheck is the specific missing-container case below.
+
+## Missing container after upload (candidate)
+
+On December 26, 2026 a three-image Story failed four seconds after publishing
+started. Meta returned code 24 and subcode 2207006. A later read of the named
+ID reported `FINISHED`, with no live Stories. A single manual retry delivered
+three distinct Stories. The saved error cannot distinguish the container
+status read from the publish request.
+
+The registered `ManagesInstagramResources.php` bind uses the existing queue
+checkpoint to poll the same ID after this exact error. Keep the current item,
+prior successes, carousel children and deadline. Allow up to three deferred
+checks per container, preserving the count through `IN_PROGRESS`. For a
+`media_publish` rejection require HTTP 400 and an unambiguous matching ID in
+Meta's user message. Permit at most one further publish request, only after a
+fresh successful read returns that ID and `FINISHED`. Never retry a lost
+response, conflicting result, unrelated rejection or published container.
+On exhaustion retain the provider error. No new job, schema or mount is needed.
+
+Run `InstagramContainerTest.php` with the candidate binds and
+`InstagramPublishingRecoveryIntegrationTest.php` on an isolated restore.
+Verify a rejected second Story resumes in order, with three creations and
+no duplicate successes. After activation verify the gate, account delivery
+and provider IDs on the next authorized Story. Roll back with the previous
+bind and matching gate after draining work and reconciling in-flight IDs.
+Keep these tests for any upstream replacement.
 
 The collaborator alert customization queues one email when Instagram publishes
 after an automatic collaborator removal. It names the removed handles, identifies

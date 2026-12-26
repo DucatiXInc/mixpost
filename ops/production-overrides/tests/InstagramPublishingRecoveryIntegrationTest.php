@@ -183,6 +183,47 @@ try {
     contract((new AccountPublishPost)($account, $carousel)->isPending() && $childCreates === 2 && $parentCreates === 1 && $publishes === 0, 'carousel invite rejection keeps accepted children without publishing');
     contract((new AccountPublishPost)($account, $carousel->fresh())->isOk() && $childCreates === 2 && $parentCreates === 2 && $publishes === 1, 'carousel recovery reuses every child and publishes exactly once');
 
+    // A fresh worker must resume the second Story without re-creating the first two.
+    [$stories, $first, $version] = fixture($account, 'fixture/'.Str::uuid().'.jpg');
+    $items = [$first->id];
+    foreach ([2, 3] as $index) {
+        $copy = $first->replicate();
+        $copy->uuid = (string) Str::uuid();
+        $copy->path = 'fixture/'.Str::uuid().'.jpg';
+        $copy->save();
+        $items[] = $copy->id;
+    }
+    $version->content = [['body'=>'', 'media'=>$items, 'url'=>null, 'video_thumbs'=>[]]];
+    $version->options = ['instagram'=>['type'=>['story']]];
+    $version->save();
+    $creates = 0;
+    $sent = [];
+    Http::swap(new Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    Http::fake(function ($request) use (&$creates, &$sent) {
+        $path = parse_url($request->url(), PHP_URL_PATH);
+        if (str_ends_with($path, '/media')) {
+            return Http::response(['id'=>(string) ++$creates]);
+        }
+        if (str_ends_with($path, '/media_publish')) {
+            $sent[] = $request['creation_id'];
+            if (count($sent) === 2) {
+                return Http::response(['error'=>['code'=>24, 'error_subcode'=>2207006,
+                    'error_user_msg'=>'The media with 2 cannot be found.']], 400);
+            }
+            return Http::response(['id'=>'live-'.end($sent)]);
+        }
+        return Http::response(['status_code'=>'FINISHED', 'id'=>basename($path)]);
+    });
+    $pending = (new AccountPublishPost)($account, $stories->fresh());
+    contract($pending->isPending() && $creates === 2 && $sent === ['1','2']
+        && $stories->fresh()->publishState($account)['state']['container_id'] === '2',
+        'missing second Story checkpoints the rejected container');
+    $done = (new AccountPublishPost)($account, $stories->fresh());
+    contract($done->isOk() && $creates === 3 && $sent === ['1','2','2','3']
+        && ! $stories->fresh()->publishState($account),
+        'restored Story resumes in order with no duplicate upload or published Story');
+
     [$conversionPost, $conversionMedia] = fixture($account, 'fixture/'.Str::uuid().'.jpg');
     $conversionSource = 'fixture/'.Str::uuid().'-social.mp4'; $thumbSource = 'fixture/thumb.jpg';
     $conversionMedia->conversions = [

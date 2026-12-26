@@ -69,8 +69,8 @@
       "source": "ops/production-overrides/ManagesInstagramResources.php",
       "container": "/var/www/html/vendor/inovector/mixpost-pro-team/src/SocialProviders/Meta/Concerns/ManagesInstagramResources.php",
       "status": "required",
-      "documentation": "docs/mixpost-instance-alterations.md",
-      "acceptance": "Exact-candidate regression and isolated rehearsal; verify documented runtime behavior after cutover",
+      "documentation": "docs/customizations/automatic-publishing-recovery.md",
+      "acceptance": "Run InstagramContainerTest.php on the exact candidate and InstagramPublishingRecoveryIntegrationTest.php on an isolated restore. Verify bounded 24/2207006 rechecks, same-ID publication and no duplicate Stories.",
       "retirement": "Equivalent failure/recovery behavior must pass on pristine upstream, compiled assets, rehearsal and runtime; retain the behavior contract"
     },
     {
