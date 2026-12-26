@@ -134,7 +134,7 @@
       "container": "/var/www/html/app/Providers/AppServiceProvider.php",
       "status": "required",
       "documentation": "docs/mixpost-instance-alterations.md",
-      "acceptance": "Exact-candidate regression and isolated rehearsal; verify documented runtime behavior after cutover; hourly peachy:capture-instagram-stories command registration and overlap protection",
+      "acceptance": "Exact-candidate regression and isolated rehearsal, hourly peachy:capture-instagram-stories registration and overlap protection, WorkspaceSwitchTest.php with the candidate autoloader and authenticated dashboard navigation after opening post Activity",
       "retirement": "Equivalent failure/recovery behavior must pass on pristine upstream, compiled assets, rehearsal and runtime; retain the behavior contract"
     },
     {

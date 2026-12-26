@@ -1,5 +1,33 @@
 # Mixpost Instance Alterations
 
+## Switching workspaces after viewing Activity (candidate, December 26, 2026)
+
+In Pro 7.11.5, opening Activity on a post and selecting another workspace
+saved the selection but left the editor showing a plain JSON error. Chrome
+followed the switch POST's 302 to the old post's activity endpoint. The same
+switch without opening Activity returned to the editor before loading Home.
+
+The existing [application provider](../ops/production-overrides/AppServiceProvider.php)
+binds the workspace switch controller and calls Pro's original action under
+its existing access checks. Only a null result on an Inertia visit becomes
+a full browser visit to the selected workspace's dashboard. This avoids
+Inertia's default redirect back. The deployment manifest retains the same
+provider mount. No asset, route, schema or data migration is required.
+
+Run `php ops/production-overrides/tests/WorkspaceSwitchTest.php /path/to/vendor/autoload.php`
+with the exact frozen candidate's Pro dependencies in isolation. It uses an
+in-memory session with a previous activity URL and checks the menu, explicit
+redirect and ordinary POST. During isolated rehearsal and after authorized
+cutover, verify in a signed-in browser that switching after Activity opens
+the selected Home without fetching the old feed again. Verify switching
+back, persistence on reload and denial for a non-member in rehearsal.
+Keep the post unchanged. Until rollout, open the site root in a new tab
+after the error to reach the saved workspace.
+
+For rollback restore the previous provider with its matching frozen gate
+and checkpoint through the guarded app-only procedure. Retire this binding
+only after the unmodified candidate passes the same navigation checks.
+
 ## Current operational reference
 
 See the [docs index](README.md), [verified production snapshot](current-production-release.md)
