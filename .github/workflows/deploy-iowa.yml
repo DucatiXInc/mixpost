@@ -1,0 +1,80 @@
+name: Mixpost Iowa release
+run-name: ${{ inputs.deploy_sha && 'Deploy' || 'Inspect' }} Mixpost Iowa · ${{ inputs.deploy_sha || 'read-only' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_sha:
+        description: Exact approved main commit. Leave empty for a read-only connection check.
+        type: string
+        required: false
+
+permissions: {}
+concurrency:
+  group: mixpost-iowa-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository_id == '1111510671' && github.actor_id == '12613312' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TARGET: ${{ inputs.deploy_sha }}
+      PROJECT: asset-assembler
+      LAUNCHER: /usr/local/sbin/mixpost-iowa-release
+    steps:
+      - name: Pin dispatch to main
+        run: |
+          set -euo pipefail
+          if [[ -n "$TARGET" ]]; then
+            [[ "$TARGET" =~ ^[a-f0-9]{40}$ && "$TARGET" == "$GITHUB_SHA" ]] || {
+              echo "::error::Main moved. Review the current commit in Infra before clicking again."
+              exit 1
+            }
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: projects/726324891913/locations/global/workloadIdentityPools/mixpost-iowa-release/providers/github
+          service_account: mixpost-iowa-release@asset-assembler.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+      - name: Read back the active Iowa release
+        id: live
+        run: |
+          set -euo pipefail
+          base=$(gcloud compute ssh ducatix-iowa-01 --project="$PROJECT" --zone=us-central1-b \
+            --quiet --tunnel-through-iap --ssh-key-expire-after=20m --ssh-flag=-T \
+            --command="sudo -n $LAUNCHER inspect")
+          [[ "$base" =~ ^[a-f0-9]{40}$ ]]
+          echo "Iowa serving commit $base"
+          printf 'sha=%s\n' "$base" >> "$GITHUB_OUTPUT"
+          if [[ -n "$TARGET" ]]; then
+            git merge-base --is-ancestor "$base" "$TARGET"
+          fi
+      - name: Classify the frozen release and verify the register
+        if: inputs.deploy_sha != ''
+        env:
+          BASE: ${{ steps.live.outputs.sha }}
+        run: |
+          set -euo pipefail
+          python3 ops/scripts/check-customization-register.py
+          python3 ops/deploy/iowa_plan.py "$BASE" "$TARGET" > "$RUNNER_TEMP/request.json"
+      - name: Validate, checkpoint and apply registered overrides in Iowa
+        if: inputs.deploy_sha != ''
+        env:
+          BASE: ${{ steps.live.outputs.sha }}
+        run: |
+          set -euo pipefail
+          gcloud compute ssh ducatix-iowa-01 --project="$PROJECT" --zone=us-central1-b \
+            --quiet --tunnel-through-iap --ssh-key-expire-after=20m --ssh-flag=-T \
+            --command="sudo -n $LAUNCHER release $BASE $TARGET" < "$RUNNER_TEMP/request.json"
+          curl -fsS --max-time 20 https://social.ducatix.com/api/health >/dev/null
+          curl -fsS --max-time 20 https://social.ducatix.com/mixpost/login >/dev/null
