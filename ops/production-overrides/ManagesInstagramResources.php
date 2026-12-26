@@ -75,8 +75,9 @@ trait ManagesInstagramResources
 
         // A container already built and left processing is published once Instagram is done with
         // it, never built a second time.
-        $response = ($containerId = Arr::get($this->resumeState($resume), 'container_id'))
-            ? $this->publishContainer($containerId, $this->resumeAttempt($resume))
+        $state = $this->resumeState($resume);
+        $response = ($containerId = Arr::get($state, 'container_id'))
+            ? $this->publishContainer($containerId, $this->resumeAttempt($resume), $state)
             : $this->publishMedia($text, $media, $params);
 
         if ($response->isPending() || $response->hasError()) {
@@ -370,16 +371,26 @@ trait ManagesInstagramResources
         sleep(2 * $attempt);
     }
 
-    public function publishContainer(string|int $itemContainerId, int $attempt = 0): SocialProviderResponse
+    public function publishContainer(string|int $itemContainerId, int $attempt = 0, array $state = []): SocialProviderResponse
     {
+        $state['container_id'] = (string) $itemContainerId;
         $responseContainer = $this->getContainer($itemContainerId);
 
+        if (! $responseContainer->isOk()) {
+            return $this->waitForMissingContainer($responseContainer, $state, $attempt);
+        }
+
         if ($responseContainer->status_code === 'IN_PROGRESS') {
-            return $this->awaitingProcessing(['container_id' => (string) $itemContainerId], $attempt);
+            return $this->awaitingProcessing($state, $attempt);
         }
 
         if ($responseContainer->status_code !== 'FINISHED') {
             return $this->containerFailure($responseContainer, $itemContainerId);
+        }
+
+        // A rejected publish may only be tried again after a fresh, matching FINISHED read.
+        if (isset($state['container_misses']) && (string) $responseContainer->id() !== (string) $itemContainerId) {
+            return $this->response(SocialProviderResponseStatus::ERROR, ['Instagram did not confirm the original container.']);
         }
 
         $response = $this->http()::timeout(60)->withToken($this->getAccessToken()['access_token'])
@@ -387,7 +398,50 @@ trait ManagesInstagramResources
                 'creation_id' => $itemContainerId,
             ]);
 
-        return $this->buildResponse($response);
+        $result = $this->buildResponse($response);
+
+        return $response->status() === 400
+            ? $this->waitForMissingContainer($result, $state, $attempt, publishing: true)
+            : $result;
+    }
+
+    /** Let the existing job recheck the same upload. Never create a replacement. */
+    private function waitForMissingContainer(
+        SocialProviderResponse $result,
+        array $state,
+        int $attempt,
+        bool $publishing = false
+    ): SocialProviderResponse {
+        $error = $result->context()['error'] ?? [];
+        $misses = $state['container_misses'] ?? 0;
+        if ($result->status() !== SocialProviderResponseStatus::ERROR
+            || ($error['code'] ?? null) !== 24 || ($error['error_subcode'] ?? null) !== 2207006
+            || $result->id() !== null || $result->status_code !== null || $misses >= 3) {
+            return $result;
+        }
+
+        $message = $error['error_user_msg'] ?? '';
+        if (! is_string($message)) {
+            return $result;
+        }
+        $count = preg_match_all('/[0-9]+(?:,[0-9]{3})*/', $message, $ids);
+        $expected = $state['container_id'] ?? $state['pending_container_id'];
+        if ($count && ($count !== 1 || str_replace(',', '', $ids[0][0]) !== (string) $expected)) {
+            return $result;
+        }
+
+        if ($publishing) {
+            // Only the explicit rejection naming this exact ID, once. Never replay
+            // an ambiguous response, a transport failure or a different rejection.
+            if (isset($state['publish_rejected']) || $count !== 1) {
+                return $result;
+            }
+            $state['publish_rejected'] = true;
+        }
+
+        $state['container_misses'] = $misses + 1;
+
+        return $this->awaitingProcessing($state, $attempt);
     }
 
     public function getContainer($containerId): SocialProviderResponse
@@ -566,11 +620,16 @@ trait ManagesInstagramResources
 
         $container = $this->getContainer($containerId);
 
+        if (! $container->isOk()) {
+            return $this->waitForMissingContainer($container, $state, $attempt);
+        }
+
         if ($container->status_code === 'IN_PROGRESS') {
             return $this->awaitingProcessing($state, $attempt);
         }
 
-        if ($container->status_code !== 'FINISHED') {
+        if ($container->status_code !== 'FINISHED'
+            || (isset($state['container_misses']) && (string) $container->id() !== (string) $containerId)) {
             return $this->containerFailure($container, $containerId);
         }
 

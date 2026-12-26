@@ -104,3 +104,84 @@ $p = new InstagramDownloadFixture; $failed = false;
 try { $p->create(); } catch (Illuminate\Http\Client\ConnectionException $error) { $failed = true; }
 checkInstagram($failed && $calls===1 && $p->downloadWaits===[], 'Ambiguous transport failure must propagate without replay');
 echo "PASS: Instagram media-download retry preservation (6 cases)\n";
+
+// Real HTTP client and queue checkpoint protocol, with only the wire responses faked.
+class InstagramVisibilityFixture {
+    use Inovector\Mixpost\SocialProviders\Meta\Concerns\ManagesInstagramResources;
+    public array $values = ['provider_id' => 'fixture-account'];
+    protected function resolveApiDomain(): string { return 'https://graph.test'; }
+    protected function getAccessToken(): array { return ['access_token' => 'fixture-token']; }
+    protected function http(): string { return Http::class; }
+    protected function buildResponse($r): SocialProviderResponse {
+        return $this->response($r->successful() ? Status::OK : Status::ERROR, $r->json());
+    }
+    public function child(array $state): SocialProviderResponse {
+        return $this->settlePendingCarouselItem($state, 1);
+    }
+}
+function visibilitySequence() {
+    Http::swap(new Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    return Http::fakeSequence();
+}
+function resumeStory(SocialProviderResponse $pending): SocialProviderResponse {
+    checkInstagram($pending->isPending() && $pending->retryAfter() >= 15, 'Missing container must yield the worker');
+    $checkpoint = Inovector\Mixpost\Support\PublishCheckpoint::fromResponse($pending, 1001);
+    $restored = Inovector\Mixpost\Support\PublishCheckpoint::fromArray(json_decode(json_encode($checkpoint->toArray()), true));
+    checkInstagram($restored->isFor(1001) && !$restored->live, 'Persist the unpublished Story position');
+    return (new InstagramVisibilityFixture)->publishPost('', collect([new stdClass]), [
+        'type' => 'story', 'resume' => $restored->toProviderState(),
+    ]);
+}
+$id = '17123456789012345';
+$missing = ['error' => ['code' => 24, 'error_subcode' => 2207006, 'is_transient' => false,
+    'error_user_msg' => 'The media with 17,123,456,789,012,345 cannot be found.']];
+$ready = ['id' => $id, 'status_code' => 'FINISHED'];
+$p = new InstagramVisibilityFixture;
+visibilitySequence()->push($missing, 400)->push(['status_code' => 'IN_PROGRESS'])->push($ready)->push(['id' => 'story']);
+$r = resumeStory(resumeStory($p->publishContainer($id)));
+checkInstagram($r->id() === 'story' && $r->data['story'], 'Resume a later Story without recreating any media');
+checkInstagram(Http::recorded()->map(fn ($pair) => $pair[0]->method())->all() === ['GET','GET','GET','POST'],
+    'Poll only until ready');
+visibilitySequence()->push($ready)->push($missing, 400)->push($ready)->push(['id' => 'recovered']);
+$r = resumeStory($p->publishContainer($id));
+checkInstagram($r->id() === 'recovered', 'An explicit rejection is recoverable after rechecking');
+foreach (Http::recorded() as $i => [$request]) {
+    checkInstagram($i % 2 === 0
+        ? $request->method() === 'GET' && parse_url($request->url(), PHP_URL_PATH) === '/'.$id
+        : $request->method() === 'POST' && str_ends_with($request->url(), '/media_publish') && $request['creation_id'] === $id,
+        'Each attempt must recheck then publish only the original ID');
+}
+visibilitySequence()->push($ready)->push($missing, 400)->push(['status_code'=>'IN_PROGRESS'])->push($ready)->push($missing, 400);
+$r = resumeStory(resumeStory($p->publishContainer($id)));
+checkInstagram($r->hasError() && $r->context() === $missing, 'At most one repeat publish, even across processing');
+foreach (['EXPIRED','PUBLISHED','ERROR','UNKNOWN'] as $terminal) {
+    visibilitySequence()->push($ready)->push($missing, 400)->push(['status_code' => $terminal, 'id' => $id]);
+    checkInstagram(resumeStory($p->publishContainer($id))->hasError(), 'No publish after '.$terminal);
+}
+foreach ([['status_code'=>'FINISHED'], ['id'=>'different','status_code'=>'FINISHED']] as $unsafe) {
+    visibilitySequence()->push($ready)->push($missing, 400)->push($unsafe);
+    checkInstagram(resumeStory($p->publishContainer($id))->hasError(), 'Require positive ID match after rejection');
+}
+foreach ([[$missing, 500], [$missing + ['id'=>'published'], 400],
+    [array_replace_recursive($missing, ['error'=>['error_user_msg'=>'Media 123 missing']]), 400],
+    [array_replace_recursive($missing, ['error'=>['code'=>190]]), 400],
+    [array_replace_recursive($missing, ['error'=>['error_subcode'=>2207003]]), 400]] as [$body,$status]) {
+    visibilitySequence()->push($ready)->push($body, $status);
+    checkInstagram($p->publishContainer($id)->hasError(), 'No retry on ambiguous, mismatched or unrelated publish errors');
+}
+visibilitySequence()->push($ready)->pushFailedConnection();
+try {
+    $p->publishContainer($id);
+    throw new RuntimeException('Lost response must propagate');
+} catch (Illuminate\Http\Client\ConnectionException $expected) {}
+visibilitySequence()->push($missing, 400)->push($missing, 400)->push($missing, 400)->push($missing, 400);
+$r = $p->publishContainer($id);
+for ($i=0; $i<3; $i++) { $r = resumeStory($r); }
+checkInstagram($r->hasError() && $r->context() === $missing, 'Exhaustion retains the original provider failure');
+visibilitySequence()->push($missing, 400)->push($ready);
+$state = ['pending_container_id'=>$id, 'container_ids'=>['earlier-child']];
+$r = $p->child($state);
+checkInstagram($r->isPending() && $r->resumeState()['state'] === $state + ['container_misses'=>1]
+    && $p->child($r->resumeState()['state'])->id() === $id, 'Carousel children retain prior IDs');
+echo "PASS: Instagram 24/2207006 bounded visibility checks, durable Story resume, duplicate guards and carousel state\n";

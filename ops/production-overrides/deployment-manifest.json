@@ -44,6 +44,7 @@
     {
       "source": "ops/production-overrides/ManagesInstagramResources.php",
       "host": "ManagesInstagramResources.php",
+      "delivery": "bind-mount",
       "container": "/var/www/html/vendor/inovector/mixpost-pro-team/src/SocialProviders/Meta/Concerns/ManagesInstagramResources.php"
     },
     {
