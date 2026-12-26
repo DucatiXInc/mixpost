@@ -7,10 +7,14 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
+use Inertia\Inertia;
+use Inovector\Mixpost\Facades\WorkspaceManager;
+use Inovector\Mixpost\Http\Base\Controllers\Workspace\SwitchWorkspaceController;
 use Inovector\Mixpost\Mixpost;
 use Sentry\Laravel\Integration;
 use Throwable;
@@ -91,6 +95,22 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // An empty Inertia response redirects back, sometimes to the editor's
+        // JSON activity feed. Keep the menu's full page load across workspaces.
+        $this->app->bind(SwitchWorkspaceController::class, static fn () => new class extends SwitchWorkspaceController {
+            public function __invoke(Request $request)
+            {
+                $response = parent::__invoke($request);
+                if ($response !== null || ! $request->inertia()) {
+                    return $response;
+                }
+
+                return Inertia::location(route('mixpost.dashboard', [
+                    'workspace' => WorkspaceManager::current()->uuid,
+                ]));
+            }
+        });
+
         $this->commands([\App\Console\Commands\CaptureInstagramStories::class]);
         $this->app->afterResolving(Schedule::class, static function (Schedule $schedule): void {
             $schedule->command('peachy:capture-instagram-stories')->hourly()->withoutOverlapping(65)->runInBackground();
