@@ -50,15 +50,20 @@ jobs:
         id: live
         run: |
           set -euo pipefail
-          base=$(gcloud compute ssh ducatix-iowa-01 --project="$PROJECT" --zone=us-central1-b \
+          output=$(gcloud compute ssh ducatix-iowa-01 --project="$PROJECT" --zone=us-central1-b \
             --quiet --tunnel-through-iap --ssh-key-expire-after=20m --ssh-flag=-T \
             --command="sudo -n $LAUNCHER inspect")
+          # gcloud can also print SSH certificate lifecycle messages.
+          base=$(printf '%s\n' "$output" | grep -Ex '[a-f0-9]{40}')
           [[ "$base" =~ ^[a-f0-9]{40}$ ]]
           echo "Iowa serving commit $base"
           printf 'sha=%s\n' "$base" >> "$GITHUB_OUTPUT"
           if [[ -n "$TARGET" ]]; then
             git merge-base --is-ancestor "$base" "$TARGET"
           fi
+      - name: Verified Iowa release ${{ steps.live.outputs.sha }}
+        if: inputs.deploy_sha == ''
+        run: echo 'Read-only verification complete.'
       - name: Classify the frozen release and verify the register
         if: inputs.deploy_sha != ''
         env:
@@ -68,6 +73,7 @@ jobs:
           python3 ops/scripts/check-customization-register.py
           python3 ops/deploy/iowa_plan.py "$BASE" "$TARGET" > "$RUNNER_TEMP/request.json"
       - name: Validate, checkpoint and apply registered overrides in Iowa
+        id: release
         if: inputs.deploy_sha != ''
         env:
           BASE: ${{ steps.live.outputs.sha }}
@@ -78,3 +84,12 @@ jobs:
             --command="sudo -n $LAUNCHER release $BASE $TARGET" < "$RUNNER_TEMP/request.json"
           curl -fsS --max-time 20 https://social.ducatix.com/api/health >/dev/null
           curl -fsS --max-time 20 https://social.ducatix.com/mixpost/login >/dev/null
+          output=$(gcloud compute ssh ducatix-iowa-01 --project="$PROJECT" --zone=us-central1-b \
+            --quiet --tunnel-through-iap --ssh-key-expire-after=20m --ssh-flag=-T \
+            --command="sudo -n $LAUNCHER inspect")
+          serving=$(printf '%s\n' "$output" | grep -Ex '[a-f0-9]{40}')
+          [[ "$serving" == "$TARGET" || "$serving" == "$BASE" ]]
+          printf 'sha=%s\n' "$serving" >> "$GITHUB_OUTPUT"
+      - name: Verified Iowa release ${{ steps.release.outputs.sha }}
+        if: inputs.deploy_sha != ''
+        run: echo 'Iowa verification complete.'
