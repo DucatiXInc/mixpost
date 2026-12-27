@@ -1,5 +1,16 @@
 # Dashboard deploys for frozen releases
 
+## Automated verification
+
+The Google check runs [Cloud Build](../cloudbuild/check.yaml) on main and PRs
+to main or develop. Review external changes before authorizing a build.
+Every build runs staging and frozen guards, PHP 8.2 and 8.3 with disposable
+MySQL and Redis, and a Node 20 Lite asset build. The two lanes assert the
+resolved Laravel major. All six [prior matrix jobs](https://github.com/DucatiXInc/mixpost/actions/runs/52013864851)
+actually used Laravel 12.78.0. Laravel 10 and 11 remain unverified.
+The compiled assets in CI are disposable. Publishing and changelog updates
+remain separate. Only the manual release path can touch production.
+
 ## Iowa
 
 Check the displayed main commit and Iowa target in Infra DevOps. **Deploy main**
