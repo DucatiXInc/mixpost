@@ -2,12 +2,12 @@
 
 ## Iowa
 
-Check the displayed main commit and Iowa target in Infra DevOps. **Deploy now**
-starts [the manual Iowa workflow](../.github/workflows/deploy-iowa.yml) once.
+Check the displayed main commit and Iowa target in Infra DevOps. **Deploy main**
+starts one manual Google Cloud Build in Iowa. Follow its log from Infra.
 The [Iowa planner](../ops/deploy/iowa_plan.py) compares the verified serving
 commit with that exact checkout using the frozen release register. An empty
 workflow input checks the connection only. A plan with no runtime changes
-returns without a restart.
+stops before activation without a restart.
 
 The Iowa path covers existing registered PHP binds on the current Pro image.
 The host checks the frozen image, mounted files, upload and publishing state,
