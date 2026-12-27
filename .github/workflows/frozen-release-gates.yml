@@ -1,10 +1,8 @@
 name: Frozen release guard
+# Emergency manual fallback. Automatic verification lives in cloudbuild/check.yaml.
 on:
   workflow_dispatch:
-  push:
-    paths: ['ops/**', 'docs/customizations/**', '.github/workflows/frozen-release-gates.yml']
-  pull_request:
-    paths: ['ops/**', 'docs/customizations/**', '.github/workflows/frozen-release-gates.yml']
+
 jobs:
   release-guard:
     permissions:

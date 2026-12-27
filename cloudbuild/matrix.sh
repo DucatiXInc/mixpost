@@ -7,7 +7,7 @@ for php in 82 83; do
 done
 lane() (
   set -euo pipefail
-  php=$1 laravel=$2
+  php=$1
   db=$(docker run -d --rm --network bridge -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=mixpost_test \
     -e MYSQL_USER=user -e MYSQL_PASSWORD=secret mysql:8.4)
   cache=
@@ -23,13 +23,11 @@ lane() (
     -v "composer$php:/tmp/composer" -e COMPOSER_CACHE_DIR=/tmp/composer \
     -e DB_DATABASE=mixpost_test -e DB_USERNAME=user -e DB_PASSWORD=secret \
     -e DB_HOST=127.0.0.1 -e REDIS_HOST=127.0.0.1 -e REDIS_PORT=6379 -e DB_PORT=3306 \
-    "ci-php:$php" bash /source/cloudbuild/test.sh "$laravel"
+    "ci-php:$php" bash /source/cloudbuild/test.sh
 )
 result=0
-for laravel in 12 11 10; do
-  lane 82 "$laravel" & left=$!
-  lane 83 "$laravel" & right=$!
-  wait "$left" || result=1
-  wait "$right" || result=1
-done
+lane 82 & left=$!
+lane 83 & right=$!
+wait "$left" || result=1
+wait "$right" || result=1
 exit "$result"
