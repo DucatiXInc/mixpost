@@ -21,6 +21,7 @@ lane() (
   docker exec "$cache" redis-cli ping
   docker run --rm --network "container:$db" -v /workspace:/source:ro \
     -v "composer$php:/tmp/composer" -e COMPOSER_CACHE_DIR=/tmp/composer \
+    -e CI_GROUPS="$(cat /ci-proof/groups)" \
     -e DB_DATABASE=mixpost_test -e DB_USERNAME=user -e DB_PASSWORD=secret \
     -e DB_HOST=127.0.0.1 -e REDIS_HOST=127.0.0.1 -e REDIS_PORT=6379 -e DB_PORT=3306 \
     "ci-php:$php" bash /source/cloudbuild/test.sh

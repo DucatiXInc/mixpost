@@ -9,3 +9,4 @@ python3 ops/production-overrides/tests/CustomizationRegisterTest.py
 python3 ops/production-overrides/tests/FrozenUploadReleaseGateTest.py
 python3 ops/production-overrides/tests/BlueskyPatchApplicationTest.py
 python3 ops/production-overrides/tests/TwitterMediaPatchApplicationTest.py
+python3 -B -m unittest discover -s ops/deploy/tests -p 'test_*.py'
