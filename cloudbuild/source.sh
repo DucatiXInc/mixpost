@@ -22,3 +22,6 @@ else
 fi
 git log -1 --format='Checking %H tree %T'
 node scripts/check-iowa-build-staging.mjs
+
+git rev-parse HEAD > /ci-proof/commit
+git cat-file commit HEAD | sed -n '1,/^$/p' > /ci-proof/header
