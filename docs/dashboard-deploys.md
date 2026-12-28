@@ -4,7 +4,9 @@
 
 The Google check runs [Cloud Build](../cloudbuild/check.yaml) on main and PRs
 to main or develop. Review external changes before authorizing a build.
-Every build runs staging and frozen guards, PHP 8.2 and 8.3 with disposable
+Every build runs staging and frozen guards. Main may reuse a successful PR
+check for the identical tree and both parents. Without that proof, CI runs
+PHP 8.2 and 8.3 with disposable
 MySQL and Redis, and a Node 20 Lite asset build. The two lanes assert the
 resolved Laravel major. All six [prior matrix jobs](https://github.com/DucatiXInc/mixpost/actions/runs/52013864851)
 actually used Laravel 12.78.0. Laravel 10 and 11 remain unverified.
