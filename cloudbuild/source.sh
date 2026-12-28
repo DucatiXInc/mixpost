@@ -19,7 +19,7 @@ if [[ "$TRIGGER" == mixpost-cloud-check-pr ]]; then
     # first-parent history of main for an actual two-parent merge of this head.
     if git fetch -q --depth=64 --no-tags "$remote" refs/heads/main; then
       merge=$(git log --first-parent --format='%H %P' FETCH_HEAD |
-        awk -v head="$HEAD_SHA" 'NF == 3 && $3 == head {print $1; exit}')
+        awk -v head="$HEAD_SHA" 'NF == 3 && $3 == head && !found {found=$1} END {print found}')
       if [[ -n "$merge" ]]; then break; fi
     fi
     if [[ $attempt != 4 ]]; then sleep 5; fi
