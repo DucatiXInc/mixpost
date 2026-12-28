@@ -4,7 +4,8 @@ set -euo pipefail
 : "${CI_GROUPS?missing selection}"
 export MIXPOST_VENDOR_AUTOLOAD="$PWD/vendor/autoload.php"
 tests=ops/production-overrides/tests
-vendor/bin/phpunit "$tests/HealthEndpointTest.php"
+# The matrix has no coverage driver. Keep the configured warning and assertion gates.
+vendor/bin/phpunit --no-coverage "$tests/HealthEndpointTest.php"
 if grep -qx youtube <<< "$CI_GROUPS"; then
   php "$tests/YoutubeAudienceQueueHookTest.php"
   php "$tests/YoutubeAudienceReportTest.php"
