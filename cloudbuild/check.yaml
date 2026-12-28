@@ -20,6 +20,10 @@ steps:
       - -euc
       - |
         interpreter=$$(gcloud info --format='value(basic.python_location)')
+        if ! command -v git >/dev/null; then apt-get update -qq && apt-get install -yqq git; fi
+        git config --global --add safe.directory /workspace
+        "$$interpreter" -B -m unittest discover -s cloudbuild -p 'test_ci_*.py'
+        "$$interpreter" -B cloudbuild/ci_groups.py
         "$$interpreter" -B cloudbuild/ci_proof.py plan
   - id: Frozen release guards
     waitFor: ['Verify PR coverage']
@@ -45,10 +49,13 @@ steps:
         if [[ -f /ci-proof/reuse ]]; then echo "Covered by verified PR"; exit 0; fi
         # The PHP matrix reads /workspace. Give Vite its own clean copy.
         mkdir /tmp/lite
+        if ! command -v git >/dev/null; then apt-get update -qq && apt-get install -yqq git; fi
         git config --global --add safe.directory /workspace
         git archive HEAD | tar -x -C /tmp/lite
         cd /tmp/lite
-        npm ci && npm run build
+        npm ci
+        if grep -qx twitter /ci-proof/groups; then bash cloudbuild/reply.sh; fi
+        npm run build
   - id: Record coverage after successful PR checks
     name: gcr.io/google.com/cloudsdktool/google-cloud-cli:slim
     entrypoint: bash

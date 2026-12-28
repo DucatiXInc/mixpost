@@ -18,7 +18,7 @@ if [[ "$TRIGGER" == mixpost-cloud-check-pr ]]; then
   done
   git checkout -q --detach FETCH_HEAD
 else
-  [[ "$TRIGGER" == mixpost-cloud-check ]]
+  [[ "$TRIGGER" == mixpost-cloud-check || "$TRIGGER" == mixpost-cloud-check-weekly ]]
 fi
 git log -1 --format='Checking %H tree %T'
 node scripts/check-iowa-build-staging.mjs
