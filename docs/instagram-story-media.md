@@ -57,6 +57,17 @@ provider media URLs, retained their covers, and reported
 while preserving successful components; distinguish it from token/permission
 failure before changing any connection.
 
+### Google Cloud Storage
+
+The production media bucket uses bucket-level access and rejects uploads that
+carry an object ACL. From the switch on December 19, 2026, every capture failed
+with `story_storage_write_failed`: the collector builds its own bounded S3 disk,
+and the ACL removal in `AppServiceProvider.php` covered only the named `s3` disk.
+The provider now extends the S3 driver, so disks from `Storage::build()` are
+covered too. Run `php ops/production-overrides/tests/GoogleStorageDiskTest.php
+/path/to/vendor/autoload.php` after changing either file. Stories that expired
+before the fix is live cannot be captured.
+
 ## Upgrade and rollback
 
 Preserve the image-baked application command, collector, configuration and

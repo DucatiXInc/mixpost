@@ -38,6 +38,7 @@ CANDIDATE_ONLY = {
     "ops/production-overrides/tests/ChunkedUploadRecoveryTest.php",
     "ops/production-overrides/tests/FacebookInsightsBigIntTest.php",
     "ops/production-overrides/tests/FacebookPostInsightsTest.php",
+    "ops/production-overrides/tests/GoogleStorageDiskTest.php",
     "ops/production-overrides/tests/ImportedThumbnailReuseTest.php",
     "ops/production-overrides/tests/InstagramContainerTest.php",
     "ops/production-overrides/tests/InstagramPublishingRecoveryIntegrationTest.php",
