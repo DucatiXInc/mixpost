@@ -31,26 +31,35 @@ class AppServiceProvider extends ServiceProvider
             // an object ACL on uploads and copies, and reads ACLs before copying.
             config(['filesystems.disks.s3.retain_visibility' => false]);
             $this->app->booting(static function (): void {
-                $disk = Storage::disk('s3');
-                $client = $disk->getClient();
-                $client->getHandlerList()->prependInit(
-                    Middleware::mapCommand(static function ($command) {
-                        if (in_array($command->getName(), ['PutObject', 'CreateMultipartUpload', 'CopyObject'], true)) {
-                            unset($command['ACL']);
-                        }
-
-                        return $command;
-                    }),
-                    'google_cloud_bucket_iam',
-                );
-
-                // Browser previews and publishing providers fetch the URL outside Laravel.
-                Storage::set('s3', new class($disk->getDriver(), $disk->getAdapter(), $disk->getConfig(), $client) extends AwsS3V3Adapter {
-                    public function url($path)
-                    {
-                        return $this->temporaryUrl($path, now()->addHours(6));
+                // Extend the driver, not only the s3 disk: Storage::build() disks, such as
+                // the Story capture's bounded client, need the same treatment.
+                Storage::extend('s3', static function ($app, array $config) {
+                    $disk = $app['filesystem']->createS3Driver($config);
+                    if (($config['endpoint'] ?? null) !== 'https://storage.googleapis.com') {
+                        return $disk;
                     }
+                    $client = $disk->getClient();
+                    $client->getHandlerList()->prependInit(
+                        Middleware::mapCommand(static function ($command) {
+                            if (in_array($command->getName(), ['PutObject', 'CreateMultipartUpload', 'CopyObject'], true)) {
+                                unset($command['ACL']);
+                            }
+
+                            return $command;
+                        }),
+                        'google_cloud_bucket_iam',
+                    );
+
+                    // Browser previews and publishing providers fetch the URL outside Laravel.
+                    return new class($disk->getDriver(), $disk->getAdapter(), $disk->getConfig(), $client) extends AwsS3V3Adapter {
+                        public function url($path)
+                        {
+                            return $this->temporaryUrl($path, now()->addHours(6));
+                        }
+                    };
                 });
+                // Rebuild the disk if another provider resolved it first.
+                Storage::forgetDisk('s3');
             });
         }
 
