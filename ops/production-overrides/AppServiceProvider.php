@@ -136,6 +136,11 @@ class AppServiceProvider extends ServiceProvider
         // X Social: Sign in with Apple (docs/customizations/xsocial-auth.md). The class is baked into
         // the frozen image; this mounted provider must still boot on an image that predates it.
         if (class_exists(\App\Http\Controllers\XSocialAppleSignIn::class)) {
+            // Paused in every Backlot app (Dan, 2026-12-30). Without a client ID there is no button and
+            // the start route refuses; the routes stay registered. Set APPLE_SIGN_IN_ENABLED=true to resume.
+            if (env('APPLE_SIGN_IN_ENABLED') !== true) {
+                config(['peachy-xsocial-apple.client_id' => null]);
+            }
             \App\Http\Controllers\XSocialAppleSignIn::boot($this->app);
         }
 
