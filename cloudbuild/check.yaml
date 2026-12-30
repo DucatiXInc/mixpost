@@ -53,6 +53,7 @@ steps:
         git config --global --add safe.directory /workspace
         git archive HEAD | tar -x -C /tmp/lite
         cd /tmp/lite
+        node --test ops/production-overrides/tests/PageViewTrackingTest.mjs
         npm ci
         if grep -qx twitter /ci-proof/groups; then bash cloudbuild/reply.sh; fi
         npm run build
