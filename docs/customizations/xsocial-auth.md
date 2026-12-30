@@ -64,6 +64,13 @@ Open Font Licenses alongside the assets.
 
 ## Sign in with Apple
 
+**Paused since December 30, 2026 (Dan), with every other Backlot app.** The
+mounted `AppServiceProvider.php` blanks the client ID unless
+`APPLE_SIGN_IN_ENABLED=true`, so there is no button and the start route sends
+people back to sign-in. The routes, the image-baked files, the key and linked
+identities stay. To resume, register `social.backlotx.com` with Apple, then
+set the variable through the reviewed configuration change procedure.
+
 "Continue with Apple" sits under the Google option on the sign-in page. Mixpost
 Pro's OIDC manager runs exactly one provider (Google), so Apple is a separate,
 X Social-owned path: `XSocialAppleSignIn.php` (baked into the frozen image as

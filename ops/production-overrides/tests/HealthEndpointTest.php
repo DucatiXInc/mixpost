@@ -37,4 +37,27 @@ final class HealthEndpointTest extends TestCase
         $restored->setContainer($app);
         self::assertSame(200, $restored->run()->getStatusCode());
     }
+
+    /** Apple sign-in is paused unless APPLE_SIGN_IN_ENABLED=true (docs/customizations/xsocial-auth.md). */
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    public function test_apple_sign_in_stays_paused_until_enabled(): void
+    {
+        eval('namespace App\Http\Controllers; class XSocialAppleSignIn { public static $seen = []; public static function boot($app): void { self::$seen[] = config("peachy-xsocial-apple.client_id"); } }');
+
+        foreach ([null, '', 'false', 'true'] as $value) {
+            $_SERVER['APPLE_SIGN_IN_ENABLED'] = $value;
+            if ($value === null) {
+                unset($_SERVER['APPLE_SIGN_IN_ENABLED']);
+            }
+            $app = new Application(dirname(__DIR__, 3));
+            $app->instance('files', new Illuminate\Filesystem\Filesystem());
+            $app->instance('config', new Illuminate\Config\Repository(['peachy-xsocial-apple' => ['client_id' => 'services-id']]));
+            Facade::clearResolvedInstances();
+            Facade::setFacadeApplication($app);
+            (new AppServiceProvider($app))->boot();
+        }
+        unset($_SERVER['APPLE_SIGN_IN_ENABLED']);
+
+        self::assertSame([null, null, null, 'services-id'], \App\Http\Controllers\XSocialAppleSignIn::$seen);
+    }
 }
