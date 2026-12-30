@@ -28,24 +28,58 @@ use Inovector\Mixpost\Util;
         function gtag(){dataLayer.push(arguments);}
 
         gtag('js', new Date());
-        gtag('config', 'G-8SEC67R345', {send_page_view: false});
-
-        const mixpostTrackPageView = (url) => {
-            const pageUrl = new URL(url, window.location.origin);
-
-            gtag('event', 'page_view', {
-                page_location: pageUrl.href,
-                page_path: `${pageUrl.pathname}${pageUrl.search}`,
-                page_title: document.title,
+        // Addresses can hold emails, sign-in codes and private links. Google gets the path with long
+        // ids masked, plus campaign tags, and nothing else.
+        const mixpostPublicAddress = (address) => {
+            const url = new URL(address, window.location.origin);
+            const kept = new URLSearchParams();
+            ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach((key) => {
+                const value = url.searchParams.get(key);
+                if (value && /^[\w .-]{1,80}$/.test(value)) kept.set(key, value);
             });
+            const path = url.pathname.split('/')
+                .map((part) => (part.length >= 20 || part.includes('%40') || part.includes('\u0040') ? 'id' : part))
+                .join('/');
+            const query = kept.toString();
+
+            return { path, href: `${url.origin}${path}${query ? `?${query}` : ''}` };
         };
 
-        mixpostTrackPageView(window.location.href);
+        // Also covers what Google's script sends by itself, such as scrolls.
+        const mixpostSetPage = (address) => {
+            gtag('set', { page_location: address.href, page_path: address.path });
+        };
+
+        const mixpostReferrer = (() => {
+            try {
+                return document.referrer ? `${new URL(document.referrer).origin}/` : '';
+            } catch {
+                return '';
+            }
+        })();
+
+        gtag('set', { page_referrer: mixpostReferrer });
+        mixpostSetPage(mixpostPublicAddress(window.location.href));
+        gtag('config', 'G-8SEC67R345', {send_page_view: false});
+
+        // Inertia announces the first page too, so this is the only place that counts. It also announces
+        // refreshes of the page already open, which are not new views.
+        let mixpostLastPage = null;
 
         document.addEventListener('inertia:navigate', (event) => {
-            if (event.detail?.page?.url) {
-                mixpostTrackPageView(event.detail.page.url);
-            }
+            if (!event.detail?.page?.url) return;
+
+            const page = new URL(event.detail.page.url, window.location.origin).pathname;
+            if (page === mixpostLastPage) return;
+            mixpostLastPage = page;
+
+            const address = mixpostPublicAddress(event.detail.page.url);
+            mixpostSetPage(address);
+            gtag('event', 'page_view', {
+                page_location: address.href,
+                page_path: address.path,
+                page_title: document.title,
+            });
         });
     </script>
     @routes

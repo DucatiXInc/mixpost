@@ -6,7 +6,8 @@ import unittest
 TEST = re.compile(r"(?:\.(?:test|spec)\.[cm]?[jt]sx?|Test\.(?:php|mjs|py)|(?:^|/)test_\w+\.py|[-_]test\.py)$")
 RUNNERS = re.compile(
     r"cloudbuild/test_ci_\w+\.py|"
-    r"tests/.+Test\.php|ops/deploy/tests/test_\w+\.py|ops/x-reply-sync/next-check\.test\.mjs"
+    r"tests/.+Test\.php|ops/deploy/tests/test_\w+\.py|ops/x-reply-sync/next-check\.test\.mjs|"
+    r"ops/production-overrides/tests/PageViewTrackingTest\.mjs"
 )
 
 

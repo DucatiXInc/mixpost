@@ -334,7 +334,7 @@
       "container": "/var/www/html/vendor/inovector/mixpost-pro-team/resources/views/layouts/app.blade.php",
       "status": "required",
       "documentation": "docs/mixpost-instance-alterations.md",
-      "acceptance": "Exact-candidate regression and isolated rehearsal; verify documented runtime behavior after cutover",
+      "acceptance": "PageViewTrackingTest.mjs verifies one page view per page and no emails, codes or private links sent to Google Analytics; Exact-candidate regression and isolated rehearsal; verify documented runtime behavior after cutover",
       "retirement": "Equivalent failure/recovery behavior must pass on pristine upstream, compiled assets, rehearsal and runtime; retain the behavior contract"
     },
     {
