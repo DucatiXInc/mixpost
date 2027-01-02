@@ -45,6 +45,10 @@ cutover, storage verification, and authenticated browser proof separately.
 
 # Checkpoint storage
 
+Production has run in Google Cloud Iowa since 2026-12-16, and its checkpoints
+follow Infra's [Iowa operations guide](https://github.com/DucatiXInc/Infra/blob/main/docs/MIXPOST-IOWA-OPERATIONS.md).
+The rest of this section covers the retired Hetzner server and its archives.
+
 Use `/root/mixpost/backups` as temporary working space for deployment and repair
 checkpoints. After acceptance and after the checkpoint is superseded, archive it
 to the existing encrypted Hetzner S3 restic repository using Infra's reviewed

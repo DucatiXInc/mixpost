@@ -1,15 +1,16 @@
 # Mixpost project documentation
 
-Production runs a frozen Pro Team application on `mixpost-hetzner`; this checkout
-contains the Lite package and registered production customizations. Use the
+Production runs a frozen Pro Team application in Google Cloud Iowa at
+<https://social.backlotx.com>, where it moved from Hetzner on December 16, 2026.
+Records dated before that describe the old server. This checkout contains the Lite package and registered production customizations. Use the
 running release record and exact Pro source when planning an update.
 
 ## Operations and releases
 
 | Document | Use it for |
 | --- | --- |
-| [Production runbook](production-runbook.md) | Host details, read-only health checks, queues and configuration |
-| [Current production release](current-production-release.md) | November 21 accepted Pro 7.7.0 X image-storage recovery, verification and rollback |
+| [Production runbook](production-runbook.md) | Where production runs, read-only health checks, queues and configuration |
+| [Current production release](current-production-release.md) | The accepted Pro 7.11.5 image, what changed since, and earlier release records |
 | [7.6.0 update record](mixpost-v7-6-0-upgrade.md) | Previous upstream update, preservation, migration and acceptance |
 | [7.5.3 update record](mixpost-v7-5-3-upgrade.md) | Previous upstream update and recovery history |
 | [Update playbook](mixpost-update-playbook.md) | Candidate preparation, rehearsal, checkpoint, app-only cutover and rollback |
@@ -34,7 +35,7 @@ running release record and exact Pro source when planning an update.
 | [Threads video optimization](threads-video-optimization.md) | Provider-safe derivatives and readiness checks |
 | [Imported-thumbnail storage](mixpost-thumbnail-storage.md) | Repeat-import reuse and guarded cleanup history |
 | [Health endpoint](mixpost-health-endpoint.md) | Liveness response and its limits |
-| [Domain migration plan](posting-domain-migration.md) | Proposed move to `posting.ducatix.com`; not evidence of cutover |
+| [Domain migration plan](posting-domain-migration.md) | September 2026 plan for `posting.ducatix.com`, which was never used |
 
 Dated acceptance records describe checks performed for that release. They do not
 prove a later image, a new provider permission, or a current browser session.

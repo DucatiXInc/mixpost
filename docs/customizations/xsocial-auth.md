@@ -101,7 +101,7 @@ uses the callback prefix.
   session arrives; the ticket is honoured only by the session that started the
   sign-in.
 
-Apple configuration (Apple Developer, team `M6YZ5DCAUV`): Services ID
+Apple configuration from before the December 30 move (Apple Developer, team `M6YZ5DCAUV`): Services ID
 `com.ducatix.xsocial.web` ("xSocial"), primary App ID
 `com.peachyhq.touch`, domain `social.ducatix.com`, return URL
 `https://social.ducatix.com/mixpost/auth/apple/callback`. Environment:
@@ -116,7 +116,7 @@ signature, ID-token issuer/audience/expiry/nonce/forgery refusals) and
 `tests/XSocialAppleRoutesTest.php` (callback has no middleware, redirect and
 complete run in the web session, the shared start URL appears only when
 configured, all three routes survive `route:cache`). After cutover, sign in
-with a real Apple ID on `social.ducatix.com` for an existing user, and confirm
+with a real Apple ID on `social.backlotx.com` for an existing user, and confirm
 an unknown Apple ID is refused with the invite message.
 
 ## Root dashboard URLs
@@ -157,9 +157,10 @@ registered `BlueskyOAuthClient.php` and `peachy-bluesky.php` files in the frozen
 image. Rebase the patches against the exact upstream candidate before upgrading
 Mixpost.
 
-Set `MIXPOST_BLUESKY_CLIENT_ORIGIN=https://mixpost.peachyhq.com` and
-`MIXPOST_BLUESKY_TRANSITION_ORIGIN=https://social.ducatix.com` in the app
-environment. Use HTTPS origins with no trailing slash. The worker and browser
+Since December 30, 2026, production sets
+`MIXPOST_BLUESKY_CLIENT_ORIGIN=https://social.ducatix.com`, because the connected
+accounts were authorized there, and
+`MIXPOST_BLUESKY_TRANSITION_ORIGIN=https://social.backlotx.com`. Use HTTPS origins with no trailing slash. The worker and browser
 flows use the existing Bluesky client ID and signing key. Both metadata
 documents advertise both redirect URIs. The request hostname determines where
 the browser finishes OAuth, preserving the originating session.

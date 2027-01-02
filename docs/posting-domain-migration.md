@@ -1,5 +1,9 @@
 # Move Mixpost to posting.ducatix.com
 
+**Historical. This address was never used.** The app moved to `social.ducatix.com`
+and then, on December 30, 2026, to `social.backlotx.com`. See the
+[current release record](current-production-release.md).
+
 Prepared September 30, 2026 (America/Los_Angeles). Status: discovery and migration plan; no production, DNS, or provider settings changed.
 
 The target is `https://posting.ducatix.com`, replacing `https://mixpost.peachyhq.com` on the existing server. This is a domain migration of the existing installation. The database, Redis, media bucket, account records, and scheduled posts can stay in place. Preserve the currently configured `/mixpost` route prefix for this change. The root address can continue serving the existing landing page; making it open the dashboard directly is a separate optional navigation change.

@@ -6,17 +6,18 @@ for the verified image and dated acceptance evidence.
 
 ## Host and configuration
 
+Production moved to Google Cloud Iowa on December 16, 2026. The Hetzner app is
+retired: never start it, deploy to it or read current data from it.
+
 | Item | Value |
 | --- | --- |
-| SSH alias | `mixpost-hetzner` (`root@65.109.229.99`) |
-| App directory | `/root/mixpost` |
-| App container | `mixpost-mixpost-1` |
-| Compose files | `docker-compose.yml` and `docker-compose.dashboard-overrides.yml` |
-| Public app | `https://mixpost.peachyhq.com/mixpost` |
-| Liveness | `https://mixpost.peachyhq.com/api/health` |
-| Release identity/evidence | `/root/mixpost/frozen-release.json` |
+| Public app | `https://social.backlotx.com` |
+| Liveness | `https://social.backlotx.com/api/health` |
+| Old addresses | `social.ducatix.com` and `mixpost.peachyhq.com`. Page visits forward; callbacks, webhooks and the API still answer on `social.ducatix.com` |
+| Releases | **Deploy main** in Infra. See [dashboard deploys](dashboard-deploys.md) |
+| Host, services, checkpoints and recovery | Infra's [Iowa operations guide](https://github.com/DucatiXInc/Infra/blob/main/docs/MIXPOST-IOWA-OPERATIONS.md) |
 
-Preserve both Compose files, all mounted customizations, the startup guard,
+Preserve the reviewed Compose profiles, all mounted customizations, the startup guard,
 MySQL, Redis, credentials, volumes and networks. Never use `docker compose down -v`
 or the generic/latest updater. Updates and override changes follow the
 [update playbook](mixpost-update-playbook.md) and [frozen release gates](frozen-release-gates.md).
@@ -24,29 +25,16 @@ Only the app is recreated after exact-candidate validation and checkpointing.
 
 ## Read-only health checks
 
-On the host:
-
 ```bash
-ssh mixpost-hetzner
-cd /root/mixpost
-docker compose -f docker-compose.yml -f docker-compose.dashboard-overrides.yml ps
-docker compose -f docker-compose.yml -f docker-compose.dashboard-overrides.yml logs --tail=120 mixpost
-docker inspect mixpost-mixpost-1 --format '{{.Config.Image}} {{.Image}}'
-docker exec mixpost-mixpost-1 sh -lc 'cd /var/www/html && composer show inovector/mixpost-pro-team --no-interaction'
-docker exec mixpost-mixpost-1 php artisan horizon:status
-docker exec mixpost-mixpost-1 php artisan schedule:list
-curl -fsS https://mixpost.peachyhq.com/api/health
+curl -fsS https://social.backlotx.com/api/health
 ```
+
+The [Iowa operations guide](https://github.com/DucatiXInc/Infra/blob/main/docs/MIXPOST-IOWA-OPERATIONS.md) has the commands for the
+server itself: service state, timers, Horizon, and the image that is running.
 
 Compare image identity with the release record. A 200 liveness response does not
 prove database, queue, provider, storage or authenticated UI behavior. Review
 logs privately; sanitize tokens and personal data before sharing evidence.
-
-Inspect mounted file locations without printing environment values:
-
-```bash
-docker inspect mixpost-mixpost-1 --format '{{range .Mounts}}{{println .Source "->" .Destination "writable=" .RW}}{{end}}'
-```
 
 The [instance alteration register](mixpost-instance-alterations.md) records intent
 and historical mounts. The actual runtime inventory and both effective Compose
@@ -55,10 +43,10 @@ also need review; a mount-only inventory is incomplete.
 
 ## Queues, broadcasting and scheduler
 
-Required production routing values recorded for this instance:
+Production routing values. Use the app's own public host for `REVERB_HOST`:
 
 ```dotenv
-REVERB_HOST=mixpost.peachyhq.com
+REVERB_HOST=<public host>
 REVERB_PORT=443
 REVERB_SCHEME=https
 REDIS_QUEUE=mixpost-default
@@ -76,7 +64,7 @@ The current schedule includes:
 - Age-tiered X post analytics; review the mounted schedule for current bounds
   and the provider's API usage controls before altering cost-sensitive cadence.
 - [X reply and mention sync](../ops/x-reply-sync/README.md) at 3:20 a.m. Pacific
-  for active, authorized X accounts via the Mixpost host timer.
+  for active, authorized X accounts via the production host timer.
 - [Instagram Story media capture](instagram-story-media.md) hourly at minute zero,
   in the background with overlap protection.
 - [TTB comment reconciliation](../ops/comment-sync/README.md) every five minutes,
@@ -118,7 +106,12 @@ migration. Retain source objects until target bytes and reader URLs are verified
 
 ## Completing repairs and deployments
 
-Every repair or deployment that creates `/root/mixpost/backups` checkpoints must
+On Iowa, checkpoints, acceptance and recovery follow the
+[Iowa operations guide](https://github.com/DucatiXInc/Infra/blob/main/docs/MIXPOST-IOWA-OPERATIONS.md).
+The wrapper below belongs to the retired Hetzner server, and is kept for reading
+its records.
+
+Every repair or deployment that created `/root/mixpost/backups` checkpoints had to
 run its final read-only acceptance verifier through the host's
 `checkpoint-maintenance.py operation CHECKPOINT --acceptance REPORT --verify
 CHECKER ...` wrapper. Do not report completion until it returns `state: accepted`.

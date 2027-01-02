@@ -5,7 +5,7 @@
 - **App id:** `mixpost`  ·  **Repo:** `DucatiXInc/mixpost`  ·  **Branch:** `main`
 - **Runtime:** Google Compute Engine · Iowa
 - **Production path:** `/srv/mixpost-prod-data/runtime`  ·  **Deploy model:** `cloud-build`
-- **Health:** https://social.ducatix.com/api/health
+- **Health:** https://social.backlotx.com/api/health
 
 ## Release flow
 
@@ -15,7 +15,7 @@ AGENTS.md and CLAUDE.md can both point to the [shared instruction snippet](https
 
 ## Summary
 
-- Click Deploy main in Infra to release the displayed main commit after approval. Iowa VM · Mixpost Pro 7.11.5. Validates existing registered PHP overrides, publishing queues, uploads and recovery. A CI-only change leaves the running release in place. Use the Iowa procedure for image, schema and Pro changes.
+- Click Deploy main in Infra to release the displayed main commit after approval. Iowa VM · Mixpost Pro 7.11.5. Hetzner runtime retired December 28, 2026. Validate existing registered PHP overrides, publishing queues, uploads and recovery. A CI-only change leaves the running release in place. Use the Iowa operations runbook for image, schema and Pro changes.
 - Nothing deploys on a schedule. Merging to main stages the change; production changes only after someone explicitly authorizes a deploy and starts the app's configured deploy action.
 - Follow the release checklist in `docs/dashboard-deploys.md` before starting the release.
 
@@ -35,7 +35,7 @@ AGENTS.md and CLAUDE.md can both point to the [shared instruction snippet](https
 
 ## Verify
 
-- Health: `curl -fsS https://social.ducatix.com/api/health` returns 200
+- Health: `curl -fsS https://social.backlotx.com/api/health` returns 200
 - Confirm the Cloud Build release completed successfully and the dashboard shows the selected commit.
 
 ## Rollback
