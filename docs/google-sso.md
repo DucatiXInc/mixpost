@@ -2,7 +2,12 @@
 
 Google sign-in is an active **production configuration**, not a source-code or bind-mounted override. Mixpost Pro 7.0.1 supplies the OIDC flow and login button. Preserve the settings in the application database through each upgrade; do not put the OAuth client secret in Git.
 
-## Current configuration (verified 2026-09-29)
+**Address since December 30, 2026:** xSocial is at `https://social.backlotx.com`.
+Its Google return address is `https://social.backlotx.com/mixpost/auth/sso/callback`;
+the older ones stay registered beside it. The `mixpost.peachyhq.com` links below
+are from the September check.
+
+## Configuration (verified 2026-09-29)
 
 - Mixpost: [Admin Console → Settings → Single Sign-On](https://mixpost.peachyhq.com/mixpost/admin/configs/sso).
 - Enable single sign-on: on. Identity provider: Generic OIDC. Issuer: `https://accounts.google.com`.

@@ -4,6 +4,8 @@ This document is the authoritative reference for the Peachy HQ Mixpost `instagra
 
 For Instagram accounts connected through a Facebook Page (`instagram` provider), use the Facebook service instead — that is a different flow, a different credential pair, and a different redirect URI. See [Mixpost's Facebook & Instagram guide](https://docs.mixpost.app/services/social/facebook/).
 
+**Address since December 30, 2026:** xSocial is at `https://social.backlotx.com`, and Meta has its OAuth redirect address registered beside the older ones. Meta holds only one webhook, uninstall and data-deletion address per app, so those stay on `social.ducatix.com`, which keeps answering them. The `mixpost.peachyhq.com` addresses below date from the August check.
+
 ## App Identities
 
 There are two ID namespaces, and confusing them cost us a full audit:

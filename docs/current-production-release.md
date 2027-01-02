@@ -1,5 +1,23 @@
 # Current production release
 
+## Since the 7.11.5 release
+
+The Pro image below is still the one in production. What changed around it:
+
+- **December 16, 2026:** production moved from Hetzner to Google Cloud Iowa.
+  Media followed on December 19. The Hetzner app is retired, so the paths under
+  `/root/mixpost` below are history.
+- **December 30, 2026:** the app's address became `social.backlotx.com`. Page
+  visits to `social.ducatix.com` and `mixpost.peachyhq.com` forward there.
+  Callbacks, webhooks, the API and the Bluesky documents on `social.ducatix.com`
+  still answer and must keep answering.
+- **December 30, 2026:** mail is sent as `social@backlotx.com` through the
+  Google Workspace relay without a password.
+- **December 30, 2026:** [PR #77](https://github.com/DucatiXInc/mixpost/pull/77)
+  counts each page once in Google Analytics and keeps private addresses out of
+  it. [PR #78](https://github.com/DucatiXInc/mixpost/pull/78) pauses Apple
+  sign-in. Page counts from before this release are too high.
+
 ## December 12 Mixpost Pro 7.11.5
 
 Mixpost Pro Team 7.11.5 reopened at **9:36 a.m. PST on December 12, 2026**.

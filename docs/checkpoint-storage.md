@@ -1,5 +1,10 @@
 # Deployment and repair checkpoint storage
 
+**This page describes the retired Hetzner server.** Production has run in Google
+Cloud Iowa since December 16, 2026. Its daily encrypted checkpoints, isolated
+restores and alerts are in Infra's
+[Iowa operations guide](https://github.com/DucatiXInc/Infra/blob/main/docs/MIXPOST-IOWA-OPERATIONS.md).
+
 Use `/root/mixpost/backups` as private working space while a deployment, repair,
 rehearsal or acceptance check is active. Nightly backups already use encrypted
 Hetzner S3/restic; completed deployment checkpoints have a separate lifecycle.
